@@ -1,0 +1,46 @@
+'use strict';
+function seed() {
+  const now = Date.now();
+  return Array.from({length:4}, (_, i) => {
+    const code = String(i + 1).padStart(2,'0');
+    const folders = [{id:'f1', name:'Линия 1', parent:''},{id:'f2', name:'Участок 2', parent:'f1'}];
+    const devices = Array.from({length:7}, (_, j) => ({
+      id:'s'+j, type:'sensor', name:'WS-D '+code+'-'+(j+1), model:j===6?'WS Basic':'WS XYZ',
+      link:j===4&&i===0?'offline':'online', seen:now-(j===4&&i===0?4*3600000:60000)
+    }));
+    devices.push({id:'g1', type:'gateway', name:'GW-D '+code, model:'GW Demo', place:'Площадка '+code, link:'online', seen:now-90000});
+    const assets = ['Вентилятор','Насос','Редуктор'].map((type,j) => ({
+      id:'a'+j, name:type+' '+code+'-'+(j+1), type, serial:'D-'+code+'-'+(j+1),
+      parent:['f1','f2',''][j],
+      points:[0,1].map(k => ({id:'p'+(j*2+k),name:k?'Корпус':'Опора 1',
+        state: k ? 'ok' : (i===1?'ok':j===0?(i===2?'alarm':'warn'):j===2?(i===3?'error':'missing'):'ok'),
+        warn:4, alarm:7, history:true, measured:now-120000})),
+      rules:{enabled:true, notify:false, confirmations:5, background:0.4, hysteresis:0.1, repeat:24},
+      config:{interval:15, targets:[]}
+    }));
+    const assignments = assets.flatMap(a=>a.points.map(p=>({sid:'s'+p.id.slice(1),aid:a.id,pid:p.id,from:now-86400000*7,to:null})));
+    const events = assets.flatMap(a=>a.points.filter(p=>p.state!=='ok').map(p=>({
+      id:'e'+p.id, aid:a.id,pid:p.id,state:p.state,active:true,read:false,time:now-1800000
+    })));
+    events.push({id:'e-old',aid:'a0',pid:'p0',state:'warn',active:false,read:i===1,time:now-86400000});
+    return {id:String(i),name:'Предприятие № '+code,city:'Площадка '+code,lat:-39+i*4,lon:-143+i*6,
+      folders, assets, devices, assignments, events, users:[], channels:'Журнал', role:3, scope:''};
+  });
+}
+function initialState() { return {version:2,firms:seed(),profile:'Демо-пользователь'}; }
+function loadState() {
+  try {
+    const value = JSON.parse(pref(DATA_KEY,'null'));
+    if (value?.version === 2 && Array.isArray(value.firms)) return value;
+  } catch {}
+  const initial=initialState();
+  try { put(DATA_KEY,JSON.stringify(initial)); } catch {}
+  return initial;
+}
+let data = loadState();
+function commit(change) {
+  const next = structuredClone(data);
+  change(next);
+  put(DATA_KEY,JSON.stringify(next));
+  data = next;
+}
