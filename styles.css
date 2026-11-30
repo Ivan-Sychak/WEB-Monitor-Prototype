@@ -115,3 +115,57 @@ dialog [role=alert]:empty,#range-error:empty{display:none}
 #company-map{margin-top:20px}
 .company-table .company-map-selected{background:var(--soft)}
 .company-table .company-map-selected .enterprise{color:var(--accent)}
+
+/* Shared equipment cards and configuration workspace. */
+.company.back{color:var(--text);display:flex;text-decoration:none;gap:7px;min-height:42px}
+.company.back:hover{color:var(--accent)}
+.firm-logo{object-fit:contain;background:var(--field)}
+.back-arrow{font-size:22px;flex-shrink:0}
+.collapsed .company.back{justify-content:center;flex-wrap:wrap}
+.collapsed .company.back .back-arrow{display:none}
+.equipment-grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(min(100%,245px),1fr));align-items:start}
+.equipment-card{max-width:340px;width:100%;min-width:0;overflow-wrap:anywhere;position:relative;padding:14px;gap:8px}
+.equipment-card .context[open]{z-index:3}
+.card-title{font-weight:650;font-size:16px;text-decoration:none;color:var(--text)}
+.card-title:hover{color:var(--accent)}
+.card-icon{font-size:24px;color:var(--accent)}
+.card-summary{font-size:12px;line-height:1.5}
+.configurator{height:100dvh;display:grid;grid-template-rows:auto minmax(0,1fr);overflow:hidden}
+.config-top{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:18px 24px;border-bottom:1px solid var(--line);background:var(--side)}
+.config-top h1{font-size:20px;line-height:1.3;margin-top:3px;overflow-wrap:anywhere}
+.config-top>div:first-child{min-width:0}
+.config-layout{display:grid;grid-template-columns:208px minmax(0,1fr);min-height:0}
+.config-layout>.setting-nav{padding:14px;overflow:auto;align-content:start;background:var(--side);border-right:1px solid var(--line)}
+.config-layout>.setting-nav button{text-align:left;justify-content:flex-start}
+.config-layout .config-main{padding:24px;overflow:auto;min-width:0;min-height:0}
+.config-main>form{max-width:1250px;min-width:0}
+.config-main fieldset{border:0;padding:0;margin:0;min-width:0}
+.logo-preview{height:88px;width:88px;object-fit:contain;background:var(--field);border:1px solid var(--line);border-radius:8px;flex-shrink:0}
+.logo-placeholder{display:grid;place-items:center;font-size:28px;color:var(--accent)}
+.coordinate-map{width:100%;display:block;min-height:220px;max-height:340px;aspect-ratio:2.2;padding:0;cursor:crosshair}
+.coordinate-map .map-pin{pointer-events:none;position:absolute;background:var(--surface);border:1px solid var(--accent);padding:8px}
+.membership-table table{min-width:1150px}
+.membership-table td,.membership-table th{text-align:left;vertical-align:top;white-space:normal}
+.membership-table input,.membership-table select{min-width:120px}
+.membership-table .label{font-size:0}
+.invite-row{align-items:end}
+.invite-row .label{flex:1;min-width:180px}
+@media(min-width:701px){
+  .workspace{height:100dvh;min-height:0;overflow:hidden}
+  .workspace>.sidebar{min-height:0;height:100dvh;overflow-y:auto}
+  .workspace>main{height:100dvh;min-height:0;overflow-y:auto;overflow-x:hidden}
+  .workspace .tree{max-height:calc(100dvh - 125px)}
+}
+@media(max-width:700px){
+  .config-top{padding:12px;align-items:flex-start;gap:8px}
+  .config-top h1{font-size:16px}
+  .config-top .row{gap:5px;flex-wrap:nowrap}
+  .config-top button{font-size:12px;padding:7px}
+  .config-layout{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
+  .config-layout .setting-select{padding:10px 12px;background:var(--side)}
+  .config-layout .config-main{padding:12px}
+  .equipment-grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,210px),1fr))}
+  .equipment-card{max-width:340px}
+  .coordinate-map{min-height:220px}
+  .membership-card summary{font-weight:600;overflow-wrap:anywhere}
+}

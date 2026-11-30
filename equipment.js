@@ -36,11 +36,15 @@ function equipmentResults(f,folder) {
     return (pathLabel(f,a)+' '+a.type+' '+a.serial).toLocaleLowerCase().includes(q)&&(equipmentFilter==='all'||equipmentFilter===state||equipmentFilter==='problems'&&state!=='ok');
   });
   const folders=filtering?[]:scopedFolders(f).filter(x=>x.parent===folder);
-  return (folders.length?'<div class="folder-list">'+folders.map(x=>{
+  return folders.length||assets.length?'<div class="equipment-grid">'+folders.map(x=>{
     const children=visibleAssets(f).filter(a=>foldersPath(f,a.parent).some(p=>p.id===x.id));
     const summary=Object.keys(statuses).map(k=>[k,children.filter(a=>assetState(f,a)===k).length]).filter(([,n])=>n).map(([k,n])=>badge(k)+' '+n).join(' · ');
-    return '<div class="panel row spread"><div>'+link('▱ '+x.name,routeFor(f,'equipment','folder',x.id))+'<small class="sub">'+children.length+' агрег. '+summary+'</small></div>'+(f.role>=1&&!f.scope?context([run('Редактировать',()=>editFolder(f,folder,x)),run('Переместить',()=>moveFolder(f,x)),run('Удалить',()=>deleteFolder(f,x))]):'')+'</div>';
-  }).join('')+'</div>':'')+(assets.length?table(['Агрегат','Тип','Точки','Состояние','Источник',''],assetRows(f,assets),'compact'):'')+(!folders.length&&!assets.length?empty('Агрегаты по выбранным условиям отсутствуют.'):'');
+    return '<article class="panel equipment-card stack"><div class="row spread"><span class="card-icon" aria-hidden="true">▱</span>'+(f.role>=1&&!f.scope?context([run('Редактировать',()=>editFolder(f,folder,x)),run('Переместить',()=>moveFolder(f,x)),run('Удалить',()=>deleteFolder(f,x))]):'')+'</div>'+link(x.name,routeFor(f,'equipment','folder',x.id),'card-title')+'<small>'+children.length+' агрег. · '+f.folders.filter(y=>y.parent===x.id).length+' пап.</small><div class="card-summary">'+(summary||'Нет агрегатов')+'</div></article>';
+  }).join('')+assets.map(a=>{
+    const p=a.points.filter(p=>latestValues(f,p)).sort((x,y)=>y.measured-x.measured)[0];
+    const value=p?latestValues(f,p).V[0]:null;
+    return '<article class="panel equipment-card stack"><div class="row spread">'+badge(assetState(f,a))+(f.role>=1?context([link('Редактировать',assetRoute(f,a,'settings','passport')),link('Переместить',assetRoute(f,a,'settings','move')),link('Удалить',assetRoute(f,a,'settings','delete'))],'⚙'):'')+'</div>'+link(a.name,assetRoute(f,a),'card-title')+'<small>'+esc([a.type,foldersPath(f,a.parent).map(x=>x.name).join(' / ')].filter(Boolean).join(' · ')||'—')+'</small><strong>'+ (value===null?'—':value+' мм/с')+'</strong><small>Точек: '+a.points.length+' · Инв. № '+esc(a.serial||'—')+'</small><small>Измерение: '+(p?fmt(p.measured):'—')+'</small></article>';
+  }).join('')+'</div>':empty('Агрегаты по выбранным условиям отсутствуют.');
 }
 function equipment(f,tail) {
   const [kind,id,view,detail,tab]=tail;
@@ -52,10 +56,9 @@ function equipment(f,tail) {
   const p=view==='point'?a?.points.find(x=>x.id===detail):null;
   const folder=a?.parent??(kind==='folder'?id:'');
   if(kind==='asset'&&!a||view==='point'&&!p||kind==='folder'&&!scopedFolders(f).some(x=>x.id===id)) return empty('Объект недоступен.')+link('К оборудованию',routeFor(f,'equipment'));
-  const mode=pref('wm-equipment-mode',matchMedia('(max-width:700px)').matches?'folders':'tree');
-  const tools='<div class="row" aria-label="Режим оборудования">'+equipmentModes.map(m=>run(m==='tree'?'Дерево':'Папки',()=>{if(dirty) return report('Сохраните изменения перед переключением режима.');put('wm-equipment-mode',m);render()},m===mode?'active':'')).join('')+'</div>';
-  const body=a?(view==='settings'?(f.role>=1?assetSettings(f,a,detail,tab):empty('Настройки недоступны для выбранной демо-роли.')):p?pointPage(f,a,p,tab):assetOverview(f,a)):'<div class="toolbar"><input id="equipment-search" type="search" placeholder="Поиск агрегата" aria-label="Поиск агрегата" value="'+esc(equipmentSearch)+'">'+select('Состояние','equipment-filter',[['all','Все'],['problems','Активные проблемы'],...Object.entries(statuses).map(([k,[,n]])=>[k,n])],equipmentFilter)+(f.role>=1&&!f.scope?context([run('Создать папку',()=>editFolder(f,folder)),run('Создать агрегат',()=>editAsset(f,folder))],'＋ Добавить'):'')+'</div><div id="equipment-results" class="stack">'+equipmentResults(f,folder)+'</div>';
-  return '<div class="stack"><div class="row spread">'+crumbs(f,folder,a,p)+tools+'</div><div class="equipment-layout '+(mode==='tree'?'with-tree':'')+'">'+(mode==='tree'?tree(f,folder,a,p):'')+'<div class="stack equipment-body">'+body+'</div></div></div>';
+  const mode=equipmentMode();
+  const body=a?(view==='settings'?empty('Настройки недоступны для выбранной демо-роли.'):p?pointPage(f,a,p,tab):assetOverview(f,a)):'<div class="toolbar"><input id="equipment-search" type="search" placeholder="Поиск агрегата" aria-label="Поиск агрегата" value="'+esc(equipmentSearch)+'">'+select('Состояние','equipment-filter',[['all','Все'],['problems','Активные проблемы'],...Object.entries(statuses).map(([k,[,n]])=>[k,n])],equipmentFilter)+(f.role>=1&&!f.scope?context([run('Создать папку',()=>editFolder(f,folder)),run('Создать агрегат',()=>editAsset(f,folder))],'＋ Добавить'):'')+'</div><div id="equipment-results" class="stack">'+equipmentResults(f,folder)+'</div>';
+  return '<div class="stack"><div class="row spread">'+crumbs(f,folder,a,p)+'</div><div class="equipment-layout '+(mode==='tree'?'with-tree':'')+'">'+(mode==='tree'?tree(f,folder,a,p):'')+'<div class="stack equipment-body">'+body+'</div></div></div>';
 }
 function editFolder(f,parent,folder) {
   dialog(folder?'Редактировать папку':'Создать папку',field('Название','name',folder?.name,'required maxlength="80"'),v=>save(()=>firmChange(f,next=>{
@@ -93,26 +96,23 @@ function assetSettings(f,a,tab='passport',focus) {
   if(!settingTabs.some(([k])=>k===tab)) tab='passport';
   const destinations=settingTabs.filter(([k])=>k!=='measurement'||f.role>=2).filter(([k])=>k!=='move'||!f.scope);
   if(!destinations.some(([k])=>k===tab)) return empty('Действие недоступно для выбранной демо-роли или области.');
-  const nav='<nav class="setting-nav">'+destinations.map(([k,n])=>link(n,assetRoute(f,a,'settings',k),k===tab?'selected':'')).join('')+'</nav><div class="setting-select">'+select('Раздел настроек','settings-tab',destinations,tab)+'</div>';
   let body='';
   if(tab==='passport') body=passport(a);
   if(tab==='points') {
-    draftPoints=structuredClone(a.points).map(p=>({...p,sid:assignment(f,p.id)?.sid||''}));
-    if(focus==='add') draftPoints.push(newPoint());
     body='<div id="point-editor"></div>';
   }
-  if(tab==='thresholds') body='<p class="notice">Условные параметры оценки и уведомлений. Изменения сохраняются как настройки интерфейса.</p>'+table(['Точка','Предупреждение, мм/с','Авария, мм/с'],a.points.map(p=>'<tr data-point="'+p.id+'">'+cells(esc(p.name),field('Предупреждение','warn-'+p.id,p.warn,'type="number" min="0" step="any" required'),field('Авария','alarm-'+p.id,p.alarm,'type="number" min="0" step="any" required')).slice(4)).join(''),'compact thresholds')+'<h2>Общие правила оценки</h2>'+check('Оценивать состояние','enabled',a.rules.enabled)+check('Уведомлять при изменении состояния','notify',a.rules.notify)+'<div class="form-grid">'+field('Измерений для подтверждения','confirmations',a.rules.confirmations,'type="number" min="1" required')+field('Фоновый порог, мм/с','background',a.rules.background,'type="number" min="0" step="any" required')+field('Гистерезис, мм/с','hysteresis',a.rules.hysteresis,'type="number" min="0" step="any" required')+field('Повтор, ч','repeat',a.rules.repeat,'type="number" min="1" required')+'</div>';
+  if(tab==='thresholds') body='<p class="notice">Условные параметры оценки и уведомлений. Изменения сохраняются как настройки интерфейса.</p>'+table(['Точка','Предупреждение, мм/с','Авария, мм/с'],draftPoints.map(p=>'<tr data-point="'+p.id+'">'+cells(esc(p.name),field('Предупреждение','warn-'+p.id,p.warn,'type="number" min="0" step="any" required'),field('Авария','alarm-'+p.id,p.alarm,'type="number" min="0" step="any" required')).slice(4)).join(''),'compact thresholds')+'<h2>Общие правила оценки</h2>'+check('Оценивать состояние','enabled',a.rules.enabled)+check('Уведомлять при изменении состояния','notify',a.rules.notify)+'<div class="form-grid">'+field('Измерений для подтверждения','confirmations',a.rules.confirmations,'type="number" min="1" required')+field('Фоновый порог, мм/с','background',a.rules.background,'type="number" min="0" step="any" required')+field('Гистерезис, мм/с','hysteresis',a.rules.hysteresis,'type="number" min="0" step="any" required')+field('Повтор, ч','repeat',a.rules.repeat,'type="number" min="1" required')+'</div>';
   if(tab==='measurement') {
-    const eligible=f.devices.filter(d=>d.type==='sensor'&&d.model==='WS XYZ'&&assignedTo(f,d.id)?.aid===a.id);
+    const eligible=f.devices.filter(d=>d.type==='sensor'&&d.model==='WS XYZ'&&draftPoints.some(p=>p.sid===d.id));
     body='<p class="notice">Демо: сохраняется желаемая конфигурация. Передача команд и подтверждение датчиками недоступны.</p>'+field('Желаемый интервал, мин','interval',a.config.interval,'type="number" min="1" max="1440" required')+(eligible.length?eligible.map(d=>check(d.name,'target-'+d.id,a.config.targets.includes(d.id))).join(''):empty('Совместимые назначенные датчики отсутствуют.'))+'<p class="muted">Подтверждённая конфигурация · —</p>';
   }
   if(tab==='move') body=select('Куда','parent',folderOptions(f),a.parent)+'<p class="notice">Точки и история остаются у агрегата. Доступ по ветви в демо может измениться.</p>';
   if(tab==='delete') body='<p>Удаление уничтожит карточку, точки и их условную историю. Назначенные датчики освободятся. События останутся в журнале.</p>'+run('Удалить агрегат',()=>confirmAction('Удалить агрегат?',a.name+' и его точки будут удалены.',()=>{
     firmChange(f,next=>{next.assets=next.assets.filter(x=>x.id!==a.id);next.assignments=next.assignments.filter(x=>x.aid!==a.id);if(next.scope===a.id)next.scope=''});
     notice='Агрегат удалён';
-    go(routeFor(f,'equipment'));
+    finishConfig(routeFor(f,'equipment'));
   }),'destructive');
-  return '<div class="row spread"><h2>Настройки · '+esc(a.name)+'</h2>'+link('× Закрыть',assetRoute(f,a),'button')+'</div><div class="settings-layout">'+nav+'<form class="panel stack" id="asset-settings" data-tab="'+tab+'"><h2>'+settingTabs.find(([k])=>k===tab)[1]+'</h2>'+body+(tab==='delete'?'':'<div><button class="primary">Сохранить</button></div>')+'</form></div>';
+  return body;
 }
 const newPoint=()=>({id:uid(),name:'',state:'missing',warn:4,alarm:7,history:false,sid:''});
 function availableSensor(f,d,p) {
@@ -127,8 +127,8 @@ function drawPointEditor(f,focus) {
   const node=document.querySelector('#point-editor');
   if(!node) return;
   node.innerHTML=(draftPoints.length?table(['№','Название точки','Датчик',''],draftPoints.map((p,i)=>'<tr data-point="'+p.id+'">'+cells(i+1,field('Название','point-name',p.name,'required maxlength="80"'),f.role>=2?select('Датчик','point-sensor',[['','Не назначен'],...f.devices.filter(d=>availableSensor(f,d,p)).map(d=>[d.id,d.name])],p.sid):esc(f.devices.find(d=>d.id===p.sid)?.name||'Не назначен'),'<button type="button" data-remove="'+p.id+'" class="destructive" aria-label="Удалить точку '+esc(p.name)+'">×</button>').slice(4)).join(''),'compact point-table'):'<p class="muted">Добавьте первую точку.</p>')+'<button type="button" id="add-point">Добавить точку</button>';
-  node.querySelectorAll('[name=point-name]').forEach(input=>input.oninput=()=>{draftPoints.find(p=>p.id===input.closest('tr').dataset.point).name=input.value});
-  node.querySelectorAll('[name=point-sensor]').forEach(input=>input.onchange=()=>{draftPoints.find(p=>p.id===input.closest('tr').dataset.point).sid=input.value;drawPointEditor(f)});
+  node.querySelectorAll('[name=point-name]').forEach(input=>input.oninput=()=>{draftPoints.find(p=>p.id===input.closest('tr').dataset.point).name=input.value;dirty=true});
+  node.querySelectorAll('[name=point-sensor]').forEach(input=>input.onchange=()=>{draftPoints.find(p=>p.id===input.closest('tr').dataset.point).sid=input.value;dirty=true;drawPointEditor(f)});
   node.querySelectorAll('[data-remove]').forEach(button=>button.onclick=()=>confirmAction('Удалить точку?','При сохранении её история будет удалена, а датчик освободится.',()=>{
     draftPoints=draftPoints.filter(p=>p.id!==button.dataset.remove);
     dirty=true;drawPointEditor(f);
@@ -146,27 +146,6 @@ function bindEquipment(f,tail) {
   if(search){
     search.oninput=()=>{equipmentSearch=search.value;refreshResults()};
     document.querySelector('[name=equipment-filter]').onchange=e=>{equipmentFilter=e.target.value;refreshResults()};
-  }
-  const tabs=document.querySelector('[name=settings-tab]');
-  if(tabs) tabs.onchange=()=>{const key=tabs.value;tabs.value=document.querySelector('#asset-settings').dataset.tab;go(assetRoute(f,a,'settings',key))};
-  const form=document.querySelector('#asset-settings');
-  if(form&&a){
-    const tab=form.dataset.tab;
-    if(tab==='points'){drawPointEditor(f,focus==='add'?draftPoints.at(-1)?.id:focus);if(focus==='add')dirty=true}
-    if(tab==='thresholds'&&focus) form.querySelector('[data-point="'+CSS.escape(focus)+'"] input')?.focus();
-    form.oninput=()=>{dirty=true};
-    form.onsubmit=e=>{
-      e.preventDefault();
-      try {
-        const v=formValues(form);
-        if(tab==='points'&&focus==='add') history.replaceState(null,'','#'+assetRoute(f,a,'settings','points'));
-        try { save(()=>firmChange(f,next=>updateAsset(next,a,tab,v))); }
-        catch(err) {
-          if(tab==='points'&&focus==='add') history.replaceState(null,'','#'+activeRoute);
-          throw err;
-        }
-      } catch(err){report(err.message)}
-    };
   }
   if(a&&view==='point'&&focus==='charts') {
     const p=a.points.find(x=>x.id===detail);
@@ -195,10 +174,12 @@ function updateAsset(f,a,tab,v) {
   if(tab==='thresholds'){
     current.points.forEach(p=>{
       const warn=Number(v['warn-'+p.id]), alarm=Number(v['alarm-'+p.id]);
-      if(warn>=alarm) throw new Error('Аварийный порог должен быть выше предупреждения: '+p.name);
+      if(!Number.isFinite(warn)||!Number.isFinite(alarm)||warn<0||alarm<0||warn>=alarm) throw new Error('Аварийный порог должен быть выше предупреждения: '+p.name);
       Object.assign(p,{warn,alarm});
     });
+    if(!Number.isInteger(Number(v.confirmations))||Number(v.confirmations)<1||!Number.isFinite(Number(v.background))||Number(v.background)<0||!Number.isFinite(Number(v.hysteresis))||Number(v.hysteresis)<0||!Number.isInteger(Number(v.repeat))||Number(v.repeat)<1)throw new Error('Проверьте общие правила оценки.');
     current.rules={enabled:!!v.enabled,notify:!!v.notify,confirmations:Number(v.confirmations),background:Number(v.background),hysteresis:Number(v.hysteresis),repeat:Number(v.repeat)};
   }
+  if(tab==='measurement'&&(!Number.isInteger(Number(v.interval))||Number(v.interval)<1||Number(v.interval)>1440)) throw new Error('Интервал должен быть от 1 до 1440 минут.');
   if(tab==='measurement') current.config={interval:Number(v.interval),targets:f.devices.filter(d=>d.model==='WS XYZ'&&assignedTo(f,d.id)?.aid===a.id&&v['target-'+d.id]).map(d=>d.id)};
 }

@@ -112,16 +112,4 @@ function deleteDevice(f,d) {
   if(assignedTo(f,d.id)) return report('Сначала отвяжите датчик от точки.');
   confirmAction('Удалить устройство?',d.name+' будет удалено из реестра.',()=>save(()=>firmChange(f,next=>{next.devices=next.devices.filter(x=>x.id!==d.id)})));
 }
-function settingsPage(f) {
-  const scopes=[['','Всё предприятие'],...folderOptions(f).slice(1),...f.assets.map(a=>[a.id,'Агрегат · '+pathLabel(f,a)])];
-  const roleOptions=roles.map((name,i)=>[i,name]);
-  return '<div class="stack"><section class="panel stack"><h2>Демонстрация прав</h2><p class="notice">Переключение меняет видимость и действия в браузере. Сохранённые данные доступны локально.</p>'+run('Сменить роль или область',()=>dialog('Роль и область демо',select('Роль','role',roleOptions,f.role)+select('Область','scope',scopes,f.scope),v=>save(()=>firmChange(f,next=>{next.role=Number(v.role);next.scope=v.scope}))))+'<p>'+roles[f.role]+' · '+esc(scopes.find(([id])=>id===f.scope)?.[1]||'—')+'</p></section>'+(f.role===3&&!f.scope?'<section class="panel stack"><h2>Предприятие</h2><p>'+esc(f.name)+' · '+esc(f.city||'—')+'</p><p>Демо-координаты · '+f.lat+'°, '+f.lon+'°</p><p>Каналы · '+esc(f.channels)+'</p>'+run('Изменить настройки',()=>dialog('Настройки предприятия',field('Название','name',f.name,'required maxlength="80"')+field('Площадка','city',f.city,'maxlength="80"')+field('Демо-широта','lat',f.lat,'type="number" step="any" min="-90" max="90" required')+field('Демо-долгота','lon',f.lon,'type="number" step="any" min="-180" max="180" required')+select('Демо-канал','channels',[['Журнал','Журнал'],['Журнал + макет почты','Журнал + макет почты']],f.channels),v=>save(()=>firmChange(f,next=>{if(!v.name.trim())throw new Error('Укажите название.');Object.assign(next,{name:v.name.trim(),city:v.city.trim(),lat:Number(v.lat),lon:Number(v.lon),channels:v.channels})}))))+'</section><section class="panel stack"><div class="row spread"><h2>Демо-пользователи</h2>'+run('Добавить демонстрационного пользователя',()=>editUser(f,scopes,roleOptions))+'</div>'+(f.users.length?table(['Имя','Роль','Область',''],f.users.map(u=>cells(esc(u.name),roles[u.role],esc(scopes.find(([id])=>id===u.scope)?.[1]||'Объект удалён'),context([run('Редактировать',()=>editUser(f,scopes,roleOptions,u)),run('Удалить',()=>confirmAction('Удалить демо-пользователя?',u.name+' будет удалён из локального списка.',()=>save(()=>firmChange(f,next=>{next.users=next.users.filter(x=>x.id!==u.id)}))))]))).join(''),'compact'):empty('Список пока пуст.'))+'<p class="notice">Добавление сохраняет локальную запись. Приглашения и уведомления не отправляются.</p></section>':'')+'</div>';
-}
-function editUser(f,scopes,roleOptions,u) {
-  dialog(u?'Редактировать демо-пользователя':'Добавить демо-пользователя',field('Демо-имя','name',u?.name,'required maxlength="80"')+select('Роль','role',roleOptions,u?.role??0)+select('Область','scope',scopes,u?.scope??''),v=>save(()=>firmChange(f,next=>{
-    if(!v.name.trim()) throw new Error('Укажите демо-имя.');
-    const values={name:v.name.trim(),role:Number(v.role),scope:v.scope};
-    if(u) Object.assign(next.users.find(x=>x.id===u.id),values);
-    else next.users.push({id:uid(),...values});
-  })));
-}
+function settingsPage(f) { return empty('Настройки недоступны.'); }

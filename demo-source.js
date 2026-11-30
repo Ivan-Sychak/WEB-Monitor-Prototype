@@ -27,11 +27,32 @@ function seed() {
       folders, assets, devices, assignments, events, users:[], channels:'Журнал', role:3, scope:''};
   });
 }
-function initialState() { return {version:2,firms:seed(),profile:'Демо-пользователь'}; }
+function normalizeState(state) {
+  if(!state.accounts) {
+    state.accounts=[{id:'demo-account',firstName:state.profile||'Демо-пользователь',lastName:'',phone:'',email:'demo@example.invalid'}];
+    for(const f of state.firms) {
+      f.memberships=[{accountId:'demo-account',position:'',role:3,scope:'',pending:false}];
+      for(const u of f.users||[]) {
+        const accountId='legacy-'+f.id+'-'+u.id;
+        state.accounts.push({id:accountId,firstName:u.name,lastName:'',phone:'',email:''});
+        f.memberships.push({accountId,position:'',role:u.role,scope:u.scope,pending:false});
+      }
+      delete f.users;
+    }
+  }
+  state.preferences??={theme:pref('wm-theme','system'),equipment:pref('wm-equipment-mode','auto')};
+  for(const f of state.firms) {
+    f.memberships??=[{accountId:'demo-account',position:'',role:3,scope:'',pending:false}];
+    f.fullName??=''; f.logo??=''; f.code??=''; f.activity??=''; f.email??=''; f.address??='';
+    if(!Number.isFinite(f.lat)||!Number.isFinite(f.lon)){f.lat=null;f.lon=null}
+  }
+  return state;
+}
+function initialState() { return normalizeState({version:2,firms:seed(),profile:'Демо-пользователь'}); }
 function loadState() {
   try {
     const value = JSON.parse(pref(DATA_KEY,'null'));
-    if (value?.version === 2 && Array.isArray(value.firms)) return value;
+    if (value?.version === 2 && Array.isArray(value.firms)) return normalizeState(value);
   } catch {}
   const initial=initialState();
   try { put(DATA_KEY,JSON.stringify(initial)); } catch {}

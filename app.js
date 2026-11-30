@@ -59,11 +59,12 @@ function dialog(title,body,submit,label='Сохранить',danger=false) {
 function confirmAction(title,message,callback,label='Удалить') {
   dialog(title,'<p>'+esc(message)+'</p>',callback,label,true);
 }
-function theme(value) {
-  document.documentElement.dataset.theme=value;
-  try { put('wm-theme',value); } catch {}
+const systemTheme=matchMedia('(prefers-color-scheme: dark)');
+function theme(value=data.preferences.theme) {
+  document.documentElement.dataset.theme=value==='system'?(systemTheme.matches?'dark':'light'):value==='light'?'light':'dark';
 }
-theme(pref('wm-theme','dark'));
+theme();
+systemTheme.addEventListener('change',()=>{if(data.preferences.theme==='system')theme()});
 function logout() { put('wm-demo','0'); go('login'); }
 function account() {
   return '<details class="account"><summary>Мой аккаунт</summary><div class="menu stack"><div class="row spread"><strong>Личный аккаунт</strong>'+btn('×','close-menu')+'</div>'+link('Профиль','account')+link('Безопасность','account/security')+link('Предприятия','enterprises')+run('Выйти',logout)+'</div></details>';
@@ -80,10 +81,11 @@ function companyList() {
   return '<div class="shell"><header class="top"><div class="brand">WEB Monitor</div>'+account()+'</header><div class="row spread"><h1>Предприятия</h1>'+run('Зарегистрировать предприятие',registerFirm,'primary')+'</div><div id="company-map" class="panel stack" hidden></div><div class="toolbar"><input id="company-search" type="search" placeholder="Поиск предприятия" aria-label="Поиск предприятия" value="'+esc(companySearch)+'"><select id="company-sort" aria-label="Сортировка">'+[['name','По названию'],['alarm','По авариям'],['unread','По новым событиям']].map(([k,n])=>option(k,n,companySort)).join('')+'</select>'+'<button type="button" id="company-map-toggle" class="'+(companyMapOpen?'active':'')+'" aria-controls="company-map" aria-expanded="'+companyMapOpen+'">Карта</button>'+'</div><div id="company-list" class="stack"></div></div>';
 }
 function registerFirm() {
-  dialog('Регистрация предприятия',field('Название','name','','required maxlength="80"')+field('Площадка','city','','maxlength="80"')+'<p class="notice">Используйте вымышленные названия и координаты.</p>'+field('Демо-широта','lat','-29','type="number" step="any" min="-90" max="90" required')+field('Демо-долгота','lon','-134','type="number" step="any" min="-180" max="180" required'),v=>{
-    if(!v.name.trim()) throw new Error('Укажите название.');
+  dialog('Регистрация предприятия',field('Сокращённое название','name','','required maxlength="80"')+'<p class="notice">Укажите вымышленное название. Остальные сведения можно заполнить в настройках.</p>',v=>{
+    if(!v.name.trim()) throw new Error('Укажите сокращённое название.');
     const id=uid();
-    save(()=>commit(next=>next.firms.push({id,name:v.name.trim(),city:v.city.trim(),lat:Number(v.lat),lon:Number(v.lon),folders:[],assets:[],devices:[],assignments:[],events:[],users:[],channels:'Журнал',role:3,scope:''})));
+    save(()=>commit(next=>next.firms.push({id,name:v.name.trim(),fullName:'',city:'',logo:'',code:'',activity:'',email:'',address:'',lat:null,lon:null,folders:[],assets:[],devices:[],assignments:[],events:[],memberships:[{accountId:'demo-account',position:'',role:3,scope:'',pending:false}],channels:'Журнал',role:3,scope:''})));
+    companySearch='';render();
   });
 }
 function drawCompanies() {
@@ -95,25 +97,22 @@ function drawCompanies() {
   map.innerHTML='';
   if(companyMapOpen) {
     const selected=rows.find(f=>f.id===selectedMap);
-    map.innerHTML='<h2>Карта демонстрационных площадок</h2><p class="notice">Схематическая сетка широты и долготы. Координаты условные.</p><div class="demo-map">'+rows.map(f=>'<button class="map-pin '+(f===selected?'active':'')+'" data-pin="'+esc(f.id)+'" aria-pressed="'+(f===selected)+'" title="'+esc(f.name)+'" aria-label="'+esc(f.name)+'" style="left:'+(3+(f.lon+180)/360*94)+'%;top:'+(5+(90-f.lat)/180*90)+'%">●</button>').join('')+'</div>';
+    map.innerHTML='<h2>Карта демонстрационных площадок</h2><p class="notice">Схематическая сетка широты и долготы. Координаты условные.</p><div class="demo-map">'+rows.filter(hasCoordinates).map(f=>'<button class="map-pin '+(f===selected?'active':'')+'" data-pin="'+esc(f.id)+'" aria-pressed="'+(f===selected)+'" title="'+esc(f.name)+'" aria-label="'+esc(f.name)+'" style="left:'+(3+(f.lon+180)/360*94)+'%;top:'+(5+(90-f.lat)/180*90)+'%">●</button>').join('')+'</div>';
     map.querySelectorAll('[data-pin]').forEach(b=>b.onclick=()=>{selectedMap=selectedMap===b.dataset.pin?'':b.dataset.pin;drawCompanies()});
   }
   const numbers=f=>companyCols.map(([k,,c])=>'<span class="'+(f[k]?c:'dim')+'">'+(f[k]||'—')+'</span>');
   const total=Object.fromEntries(companyCols.map(([k])=>[k,rows.reduce((n,f)=>n+f[k],0)]));
-  node.innerHTML=counter+table(['Предприятие',...companyCols.map(c=>c[1])],'<tr class="total">'+cells('Всего',...numbers(total)).slice(4)+rows.map(f=>cells(link(f.name,routeFor(f),'enterprise')+'<small>'+esc(f.city)+'</small>',...numbers(f)).replace('<tr>',companyMapOpen&&f.id===selectedMap?'<tr class="company-map-selected">':'<tr>')).join('')+(!rows.length?'<tr><td colspan="'+(companyCols.length+1)+'">Нет предприятий по выбранным условиям</td></tr>':''),'company-table');
+  node.innerHTML=counter+table(['Предприятие',...companyCols.map(c=>c[1])],'<tr class="total">'+cells('Всего',...numbers(total)).slice(4)+rows.map(f=>cells(link(f.name,routeFor(f),'enterprise')+'<small>'+esc(f.address||f.city)+'</small>',...numbers(f)).replace('<tr>',companyMapOpen&&hasCoordinates(f)&&f.id===selectedMap?'<tr class="company-map-selected">':'<tr>')).join('')+(!rows.length?'<tr><td colspan="'+(companyCols.length+1)+'">Нет предприятий по выбранным условиям</td></tr>':''),'company-table');
 }
 function dashboard(f) {
   const stats=counts(f), assets=visibleAssets(f);
   const issues=assets.filter(a=>assetState(f,a)!=='ok').sort((a,b)=>priority.indexOf(assetState(f,a))-priority.indexOf(assetState(f,b)));
   return '<div class="stack"><div class="metrics">'+cols.filter(([k])=>!['points','unread'].includes(k)&&(k!=='alarm'||stats.alarm)).map(([k,n,c])=>'<a class="panel metric" href="#'+routeFor(f,'equipment','filter',k==='total'?'all':k)+'"><small>'+n+'</small><strong class="'+c+'">'+stats[k]+'</strong></a>').join('')+'</div><section class="panel stack"><div class="row spread"><h2>Требуют внимания</h2>'+link('Все проблемы',routeFor(f,'equipment','filter','problems'))+'</div>'+(issues.length?table(['Агрегат','Состояние','Другие проблемы'],issues.slice(0,8).map(a=>cells(link(pathLabel(f,a),assetRoute(f,a)),badge(assetState(f,a)),Math.max(0,a.points.filter(p=>pointState(f,p)!=='ok').length-1))).join(''),'compact'): '<p>'+(assets.length?'Всё в норме':'В выбранной области пока нет агрегатов.')+'</p>')+'</section><section class="panel stack"><h2>Устройства</h2>'+link(deviceSummary(f),routeFor(f,'devices'))+'</section><section class="panel stack"><div class="row spread"><h2>Последние события</h2>'+link('Открыть журнал',routeFor(f,'events'))+'</div>'+eventPreview(f)+'</section></div>';
 }
-function accountPage(security) {
-  return '<div class="shell stack"><div class="row spread">'+link('‹ Предприятия','enterprises')+account()+'</div><h1>'+(security?'Безопасность':'Профиль')+'</h1><div class="panel stack">'+(security?'<p>Вход и доступ в прототипе работают в демонстрационном режиме. Пароли и способы восстановления здесь отсутствуют.</p>':'<form id="profile" class="stack">'+field('Демо-имя','profile',data.profile,'required maxlength="80"')+'<button class="primary">Сохранить профиль</button></form>'+select('Тема','theme',[['dark','Тёмная'],['light','Светлая']],document.documentElement.dataset.theme)+'<small>Язык интерфейса · Русский</small>')+'</div>'+run('Сбросить демоданные',()=>confirmAction('Сбросить демоданные?','Локальные изменения во всех предприятиях будут заменены исходным набором.',()=>save(()=>{put(DATA_KEY,JSON.stringify(initialState()));data=loadState()},'Демоданные сброшены'),'Сбросить'),'destructive')+'</div>';
-}
 function workspace(f,section,tail) {
   const collapsed=pref('wm-sidebar','wide')==='compact';
   const unread=counts(f).unread;
-  return '<div class="workspace '+(collapsed?'collapsed':'')+'"><aside class="sidebar">'+link('‹ Предприятия','enterprises','back')+'<div class="company"><span class="logo" aria-hidden="true">◈</span><strong>'+esc(f.name)+'</strong></div><nav class="nav">'+sections.map(([k,icon,name])=>'<a href="#'+routeFor(f,k)+'" title="'+name+'" aria-label="'+name+'" '+(k===section?'aria-current="page"':'')+'><span class="nav-icon" aria-hidden="true">'+icon+'</span><span class="nav-label">'+name+'</span>'+(k==='events'&&unread?'<small class="counter">'+unread+'</small>':'')+'</a>').join('')+'</nav>'+run(collapsed?'›':'‹ Свернуть',()=>{put('wm-sidebar',collapsed?'wide':'compact');render()},'collapse')+'</aside><main><header class="top"><h1>'+sections.find(s=>s[0]===section)[2]+'</h1>'+account()+'</header>'+(section==='home'?dashboard(f):section==='equipment'?equipment(f,tail):section==='events'?eventsPage(f):section==='devices'?devicesPage(f,tail):settingsPage(f))+'</main></div>';
+  return '<div class="workspace '+(collapsed?'collapsed':'')+'"><aside class="sidebar">'+'<a class="company back" href="#enterprises" title="К списку предприятий" aria-label="К списку предприятий · '+esc(f.name)+'"><span class="back-arrow" aria-hidden="true">‹</span>'+firmLogo(f)+'<strong>'+esc(f.name)+'</strong></a><nav class="nav">'+sections.map(([k,icon,name])=>'<a href="#'+routeFor(f,k)+'" title="'+name+'" aria-label="'+name+'" '+(k===section?'aria-current="page"':'')+'><span class="nav-icon" aria-hidden="true">'+icon+'</span><span class="nav-label">'+name+'</span>'+(k==='events'&&unread?'<small class="counter">'+unread+'</small>':'')+'</a>').join('')+'</nav>'+run(collapsed?'›':'‹ Свернуть',()=>{put('wm-sidebar',collapsed?'wide':'compact');render()},'collapse')+'</aside><main><header class="top"><h1>'+sections.find(s=>s[0]===section)[2]+'</h1></header>'+(section==='home'?dashboard(f):section==='equipment'?equipment(f,tail):section==='events'?eventsPage(f):section==='devices'?devicesPage(f,tail):settingsPage(f))+'</main></div>';
 }
 function render() {
   stopCharts();
@@ -123,8 +122,9 @@ function render() {
   const [page,id,part,...tail]=activeRoute.split('/');
   const f=data.firms.find(f=>f.id===id);
   const section=sections.some(s=>s[0]===part)?part:'home';
-  const content=page==='workspace'?(f?workspace(f,section,tail):'<div class="shell stack">'+empty('Предприятие недоступно')+link('К списку предприятий','enterprises')+'</div>'):page==='enterprises'?companyList():page==='account'?accountPage(id==='security'):login();
-  app.innerHTML=content+'<p id="feedback" role="status" aria-live="polite">'+esc(notice)+'</p><footer class="app-footer">WEB Monitor · v'+VERSION+' · Демонстрационные данные</footer><dialog id="modal"></dialog>';
+  const configTarget=configTargetFor(page,f,section,tail,id);
+  const content=configTarget?configPage(configTarget):page==='workspace'?(f?workspace(f,section,tail):'<div class="shell stack">'+empty('Предприятие недоступно')+link('К списку предприятий','enterprises')+'</div>'):page==='enterprises'?companyList():login();
+  app.innerHTML=content+'<p id="feedback" role="status" aria-live="polite">'+esc(notice)+'</p>'+(configTarget||page==='workspace'?'':'<footer class="app-footer">WEB Monitor · v'+VERSION+' · Демонстрационные данные</footer>')+'<dialog id="modal"></dialog>';
   notice='';
   if(page==='enterprises'){
     drawCompanies();
@@ -138,8 +138,7 @@ function render() {
     app.querySelector('#company-sort').onchange=e=>{companySort=e.target.value;drawCompanies()};
   }
   app.querySelector('#login')?.addEventListener('submit',e=>{e.preventDefault();put('wm-demo',formValues(e.target).remember?'1':'0');go(data.firms.length===1?routeFor(data.firms[0]):'enterprises')});
-  app.querySelector('#profile')?.addEventListener('submit',e=>{e.preventDefault();try{save(()=>commit(next=>{const value=formValues(e.target).profile.trim();if(!value) throw new Error('Укажите имя.');next.profile=value}))}catch(err){report(err.message)}});
-  app.querySelector('[name=theme]')?.addEventListener('change',e=>theme(e.target.value));
+  if(configTarget){bindConfigurator();return}
   if(f&&section==='equipment') bindEquipment(f,tail);
   if(f&&section==='events') bindEvents(f);
   if(f&&section==='devices') bindDevices(f,tail);
@@ -156,12 +155,13 @@ document.addEventListener('keydown',e=>{
 });
 function routeChange() {
   if(location.hash.slice(1)===activeRoute) return;
-  if(dirty){
-    const next=location.hash;
+  const next=location.hash.slice(1);
+  if(configSession){
     history.replaceState(null,'','#'+activeRoute);
-    confirmAction('Покинуть настройки?','Несохранённые изменения будут потеряны.',()=>{dirty=false;location.hash=next},'Выйти без сохранения');
+    requestConfigClose(next);
     return;
   }
+  configOrigin=activeRoute;
   render();
 }
 window.addEventListener('hashchange',routeChange);
