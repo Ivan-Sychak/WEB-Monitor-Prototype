@@ -97,7 +97,7 @@ function drawCompanies() {
   map.innerHTML='';
   if(companyMapOpen) {
     const selected=rows.find(f=>f.id===selectedMap);
-    map.innerHTML='<h2>Карта демонстрационных площадок</h2><p class="notice">Схематическая сетка широты и долготы. Координаты условные.</p><div class="demo-map">'+rows.filter(hasCoordinates).map(f=>'<button class="map-pin '+(f===selected?'active':'')+'" data-pin="'+esc(f.id)+'" aria-pressed="'+(f===selected)+'" title="'+esc(f.name)+'" aria-label="'+esc(f.name)+'" style="left:'+(3+(f.lon+180)/360*94)+'%;top:'+(5+(90-f.lat)/180*90)+'%">●</button>').join('')+'</div>';
+    map.innerHTML='<h2>Карта демонстрационных площадок</h2><p class="notice">Статичное изображение карты. Положение маркеров условное, без географической привязки.</p><div class="demo-map">'+rows.filter(hasCoordinates).map(f=>'<button class="map-pin '+(f===selected?'active':'')+'" data-pin="'+esc(f.id)+'" aria-pressed="'+(f===selected)+'" title="'+esc(f.name)+'" aria-label="'+esc(f.name)+'" style="left:'+(3+(f.lon+180)/360*94)+'%;top:'+(5+(90-f.lat)/180*90)+'%">●</button>').join('')+'</div>';
     map.querySelectorAll('[data-pin]').forEach(b=>b.onclick=()=>{selectedMap=selectedMap===b.dataset.pin?'':b.dataset.pin;drawCompanies()});
   }
   const numbers=f=>companyCols.map(([k,,c])=>'<span class="'+(f[k]?c:'dim')+'">'+(f[k]||'—')+'</span>');

@@ -169,3 +169,9 @@ dialog [role=alert]:empty,#range-error:empty{display:none}
   .coordinate-map{min-height:220px}
   .membership-card summary{font-weight:600;overflow-wrap:anywhere}
 }
+
+/* Temporary static map artwork; preserve the complete image and its attribution. */
+.demo-map{aspect-ratio:1300 / 676;min-height:0;background:var(--soft) url("./demo-map.png") center / 100% 100% no-repeat}
+.coordinate-map{width:min(100%,760px);max-height:none;min-height:0;aspect-ratio:1300 / 676}
+.map-pin{background:var(--surface);color:var(--accent);border-color:var(--accent)}
+.map-pin.active{background:var(--accent);color:#071316;border-color:var(--text)}
