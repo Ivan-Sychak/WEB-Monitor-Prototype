@@ -111,3 +111,7 @@ dialog [role=alert]:empty,#range-error:empty{display:none}
 .company-table table{table-layout:fixed;min-width:1060px}
 .company-table th:first-child{width:30%}
 .company-table td:first-child{white-space:normal;overflow-wrap:anywhere}
+
+#company-map{margin-top:20px}
+.company-table .company-map-selected{background:var(--soft)}
+.company-table .company-map-selected .enterprise{color:var(--accent)}

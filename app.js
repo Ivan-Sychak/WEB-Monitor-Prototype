@@ -77,7 +77,7 @@ function login() {
 const companyCols = cols.filter(([key])=>!['missing','error'].includes(key));
 let companySearch='', companySort='name', companyMapOpen=false, selectedMap='';
 function companyList() {
-  return '<div class="shell"><header class="top"><div class="brand">WEB Monitor</div>'+account()+'</header><div class="row spread"><h1>Предприятия</h1>'+run('Зарегистрировать предприятие',registerFirm,'primary')+'</div><div class="toolbar"><input id="company-search" type="search" placeholder="Поиск предприятия" aria-label="Поиск предприятия" value="'+esc(companySearch)+'"><select id="company-sort" aria-label="Сортировка">'+[['name','По названию'],['alarm','По авариям'],['unread','По новым событиям']].map(([k,n])=>option(k,n,companySort)).join('')+'</select>'+'<button type="button" id="company-map-toggle" class="'+(companyMapOpen?'active':'')+'" aria-controls="company-map" aria-expanded="'+companyMapOpen+'">Карта</button>'+'</div><div id="company-list" class="stack"></div></div>';
+  return '<div class="shell"><header class="top"><div class="brand">WEB Monitor</div>'+account()+'</header><div class="row spread"><h1>Предприятия</h1>'+run('Зарегистрировать предприятие',registerFirm,'primary')+'</div><div id="company-map" class="panel stack" hidden></div><div class="toolbar"><input id="company-search" type="search" placeholder="Поиск предприятия" aria-label="Поиск предприятия" value="'+esc(companySearch)+'"><select id="company-sort" aria-label="Сортировка">'+[['name','По названию'],['alarm','По авариям'],['unread','По новым событиям']].map(([k,n])=>option(k,n,companySort)).join('')+'</select>'+'<button type="button" id="company-map-toggle" class="'+(companyMapOpen?'active':'')+'" aria-controls="company-map" aria-expanded="'+companyMapOpen+'">Карта</button>'+'</div><div id="company-list" class="stack"></div></div>';
 }
 function registerFirm() {
   dialog('Регистрация предприятия',field('Название','name','','required maxlength="80"')+field('Площадка','city','','maxlength="80"')+'<p class="notice">Используйте вымышленные названия и координаты.</p>'+field('Демо-широта','lat','-29','type="number" step="any" min="-90" max="90" required')+field('Демо-долгота','lon','-134','type="number" step="any" min="-180" max="180" required'),v=>{
@@ -90,15 +90,17 @@ function drawCompanies() {
   const rows=data.firms.map(f=>({...f,...counts(f)})).filter(f=>(f.name+' '+f.city).toLocaleLowerCase().includes(companySearch.trim().toLocaleLowerCase())).sort((a,b)=>companySort==='name'?a.name.localeCompare(b.name):b[companySort]-a[companySort]);
   const counter='<p class="muted">Показано предприятий: '+rows.length+' из '+data.firms.length+'</p>';
   const node=document.querySelector('#company-list');
-  let map = '<div id="company-map" hidden></div>';
+  const map=document.querySelector('#company-map');
+  map.hidden=!companyMapOpen;
+  map.innerHTML='';
   if(companyMapOpen) {
     const selected=rows.find(f=>f.id===selectedMap);
-    map='<div id="company-map" class="panel stack"><h2>Карта демонстрационных площадок</h2><p class="notice">Схематическая сетка широты и долготы. Координаты условные.</p><div class="demo-map">'+rows.map(f=>'<button class="map-pin '+(f===selected?'active':'')+'" data-pin="'+f.id+'" title="'+esc(f.name)+'" aria-label="'+esc(f.name)+'" style="left:'+(3+(f.lon+180)/360*94)+'%;top:'+(5+(90-f.lat)/180*90)+'%">●</button>').join('')+'</div><div class="row">'+rows.map(f=>'<button data-pin="'+f.id+'" class="'+(f===selected?'active':'')+'">'+esc(f.name)+'</button>').join('')+'</div>'+(selected?'<div class="row">'+link(selected.name,routeFor(selected))+'<span class="muted">'+selected.lat+'°, '+selected.lon+'°</span></div>':'')+'</div>';
+    map.innerHTML='<h2>Карта демонстрационных площадок</h2><p class="notice">Схематическая сетка широты и долготы. Координаты условные.</p><div class="demo-map">'+rows.map(f=>'<button class="map-pin '+(f===selected?'active':'')+'" data-pin="'+esc(f.id)+'" aria-pressed="'+(f===selected)+'" title="'+esc(f.name)+'" aria-label="'+esc(f.name)+'" style="left:'+(3+(f.lon+180)/360*94)+'%;top:'+(5+(90-f.lat)/180*90)+'%">●</button>').join('')+'</div>';
+    map.querySelectorAll('[data-pin]').forEach(b=>b.onclick=()=>{selectedMap=selectedMap===b.dataset.pin?'':b.dataset.pin;drawCompanies()});
   }
   const numbers=f=>companyCols.map(([k,,c])=>'<span class="'+(f[k]?c:'dim')+'">'+(f[k]||'—')+'</span>');
   const total=Object.fromEntries(companyCols.map(([k])=>[k,rows.reduce((n,f)=>n+f[k],0)]));
-  node.innerHTML=map+counter+table(['Предприятие',...companyCols.map(c=>c[1])],'<tr class="total">'+cells('Всего',...numbers(total)).slice(4)+rows.map(f=>cells(link(f.name,routeFor(f),'enterprise')+'<small>'+esc(f.city)+'</small>',...numbers(f))).join('')+(!rows.length?'<tr><td colspan="'+(companyCols.length+1)+'">Нет предприятий по выбранным условиям</td></tr>':''),'company-table');
-  node.querySelectorAll('[data-pin]').forEach(b=>b.onclick=()=>{selectedMap=b.dataset.pin;drawCompanies()});
+  node.innerHTML=counter+table(['Предприятие',...companyCols.map(c=>c[1])],'<tr class="total">'+cells('Всего',...numbers(total)).slice(4)+rows.map(f=>cells(link(f.name,routeFor(f),'enterprise')+'<small>'+esc(f.city)+'</small>',...numbers(f)).replace('<tr>',companyMapOpen&&f.id===selectedMap?'<tr class="company-map-selected">':'<tr>')).join('')+(!rows.length?'<tr><td colspan="'+(companyCols.length+1)+'">Нет предприятий по выбранным условиям</td></tr>':''),'company-table');
 }
 function dashboard(f) {
   const stats=counts(f), assets=visibleAssets(f);
