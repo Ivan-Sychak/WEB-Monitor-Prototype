@@ -104,3 +104,10 @@ dialog [role=alert]:empty,#range-error:empty{display:none}
   #feedback:not(:empty){bottom:70px}
   .app-footer{padding-bottom:70px}
 }
+
+/* External enterprise list only. */
+#company-list{grid-template-columns:minmax(0,1fr);min-width:0}
+.company-table{min-width:0;max-width:100%;overflow-x:auto}
+.company-table table{table-layout:fixed;min-width:1060px}
+.company-table th:first-child{width:30%}
+.company-table td:first-child{white-space:normal;overflow-wrap:anywhere}
