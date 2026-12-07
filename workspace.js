@@ -22,7 +22,7 @@ function mobileSidebar(f,section) {
   return '<aside class="sidebar mobile-sidebar"><div class="mobile-enterprise">'+company+account(true)+'</div><nav class="nav" aria-label="Разделы предприятия">'+[['home','Главная'],...workspaceSections].map(item=>workspaceLink(f,section,item)).join('')+'</nav></aside>';
 }
 function pageHeader(title,tools='',actions='') {
-  return '<header class="workspace-header"><div class="workspace-heading"><h1 title="'+esc(title)+'">'+esc(title)+'</h1>'+(actions?'<div class="workspace-heading-actions">'+actions+'</div>':'')+'</div><div class="workspace-tools">'+tools+'</div></header>';
+  return '<header class="workspace-header"><div class="workspace-heading"><h1 title="'+esc(title)+'">'+esc(title)+'</h1>'+(actions?'<div class="workspace-heading-actions">'+actions+'</div>':'')+'</div>'+(tools?'<div class="workspace-tools">'+tools+'</div>':'')+'</header>';
 }
 function searchBox(id,label,placeholder,value) {
   return '<label class="workspace-search">'+uiIcon('search')+'<input id="'+id+'" type="search" aria-label="'+esc(label)+'" placeholder="'+esc(placeholder)+'" value="'+esc(value)+'"></label>';

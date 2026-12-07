@@ -42,10 +42,16 @@ function normalizeState(state) {
   }
   state.preferences??={theme:pref('wm-theme','system'),equipment:pref('wm-equipment-mode','auto')};
   for(const f of state.firms) {
+    // Populate the sample address once for the four original demo enterprises.
+    if(!state.demoAddressesInitialized&&!f.address&&/^[0-3]$/.test(f.id)) {
+      const code=String(Number(f.id)+1).padStart(2,'0');
+      if(f.city==='Площадка '+code&&f.name==='Предприятие № '+code) f.address='Адрес '+code;
+    }
     f.memberships??=[{accountId:'demo-account',position:'',role:3,scope:'',pending:false}];
     f.fullName??=''; f.logo??=''; f.code??=''; f.activity??=''; f.email??=''; f.address??=/^Площадка \d{2}$/.test(f.city)?f.city.replace('Площадка','Адрес'):'';
     if(!Number.isFinite(f.lat)||!Number.isFinite(f.lon)){f.lat=null;f.lon=null}
   }
+  state.demoAddressesInitialized=true;
   return state;
 }
 function initialState() { return normalizeState({version:2,firms:seed(),profile:'Демо-пользователь'}); }

@@ -401,7 +401,7 @@ body{font-size:14px}
 [data-company-route]{cursor:pointer}
 [data-company-route]:hover{background:var(--soft)}
 #company-map{padding:12px;margin:12px 0 0}
-#company-map .demo-map{min-height:90px;height:min(26dvh,280px);aspect-ratio:auto}
+#company-map .demo-map{min-height:90px;height:min(25dvh,260px);aspect-ratio:auto}
 #company-map:fullscreen{background:var(--bg);display:flex;flex-direction:column}
 #company-map:fullscreen .demo-map{flex:1}
 #company-map .map-pin{display:grid;place-items:center;background:var(--side);border:1px solid var(--accent);padding:3px}
@@ -473,3 +473,15 @@ body{font-size:14px}
 
 /* Visually hidden cell labels must not shrink their form controls. */
 :is(.point-table,.thresholds,.membership-table) .label :is(input,select){font-size:14px}
+
+.workspace-address{container:workspace-address / inline-size}
+.address-trail .address-overflow,.address-trail .address-overflow+.address-chevron{display:none}
+.address-middle{display:flex;align-items:center;gap:6px;min-width:0}
+.address-middle a{color:var(--text);text-decoration:none;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.address-middle a:hover{color:var(--accent)}
+.address-trail[data-long-path] .address-middle{display:none}
+.address-trail[data-long-path] .address-overflow,.address-trail[data-long-path] .address-overflow+.address-chevron{display:block}
+@container workspace-address (max-width:420px){
+  .address-trail .address-middle{display:none}
+  .address-trail .address-overflow,.address-trail .address-overflow+.address-chevron{display:block}
+}
