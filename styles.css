@@ -342,3 +342,13 @@ body{font-size:14px}
   .config-top .row{flex-shrink:0}
 }
 @media(max-width:370px){.card-header{grid-template-columns:38px minmax(0,1fr)}.asset-card .card-header>.state-pill{grid-column:2;justify-self:start}}
+
+/* Tree indentation guides and a clear active-row indicator. */
+.equipment-tree details{position:relative;margin-left:13px;padding-left:0}
+.equipment-tree details[open]::before{content:"";position:absolute;top:32px;bottom:5px;left:0;width:1px;background:var(--line);pointer-events:none}
+.equipment-tree details>summary{margin-left:11px}
+.equipment-tree details+details{margin-top:2px}
+.equipment-tree details>a.tree-link{margin-left:11px}
+.equipment-tree .tree-link{position:relative}
+.equipment-tree .tree-link.selected{background:var(--soft);color:var(--accent)}
+.equipment-tree .tree-link.selected::before{content:"";position:absolute;left:-4px;top:5px;bottom:5px;width:3px;border-radius:3px;background:var(--accent)}
