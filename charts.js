@@ -17,7 +17,7 @@ function latestValues(f,p) {
 }
 function pointPage(f,a,p,tab) {
   const charts=tab==='charts';
-  return '<div class="row spread"><div class="row"><h2>'+esc(p.name)+'</h2>'+badge(pointState(f,p))+'</div>'+(f.role>=1?link('Настройки точки',assetRoute(f,a,'settings','points',p.id),'button'):'')+'</div><div class="row tabs">'+link('Данные',assetRoute(f,a,'point',p.id),charts?'button':'button active')+link('Графики',assetRoute(f,a,'point',p.id,'charts'),charts?'button active':'button')+'</div>'+(charts?chartPage(p):pointData(f,p));
+  return '<div class="row tabs">'+link('Данные',assetRoute(f,a,'point',p.id),charts?'button':'button active')+link('Графики',assetRoute(f,a,'point',p.id,'charts'),charts?'button active':'button')+'</div>'+(charts?chartPage(p):pointData(f,p));
 }
 function pointData(f,p) {
   const data=latestValues(f,p);
