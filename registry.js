@@ -10,16 +10,26 @@ function eventPreview(f,aid) {
   return rows.length?table(['Время','Событие','Источник','Состояние'],rows.map(e=>cells(fmt(e.time),link(statuses[e.state][1],routeFor(f,'events',e.id)),esc(source(f,e).label),e.active?'Активно':'Завершено')).join(''),'compact'):empty('Событий пока нет.');
 }
 let eventFilter={q:'',state:'all',period:'all',read:false,active:false};
+function eventsToolbar() {
+  return searchBox('event-query','Поиск событий','Поиск событий',eventFilter.q)+toolbarSelect('Тип события','event-state',[['all','Все типы'],...Object.entries(statuses).filter(([k])=>k!=='ok').map(([k,[,n]])=>[k,n])],eventFilter.state)+toolbarSelect('Период','event-period',[['all','Всё время'],['24','24 часа'],['168','7 дней']],eventFilter.period);
+}
+function eventFilterCounts(f) {
+  const events=scopedEvents(f);
+  return {read:events.filter(e=>!e.read).length,active:events.filter(e=>e.active).length};
+}
 function eventsPage(f) {
-  return '<div class="stack"><div class="toolbar"><input id="event-query" type="search" aria-label="Поиск событий" placeholder="Поиск событий" value="'+esc(eventFilter.q)+'">'+select('Тип','event-state',[['all','Все'],...Object.entries(statuses).filter(([k])=>k!=='ok').map(([k,[,n]])=>[k,n])],eventFilter.state)+select('Период','event-period',[['all','Всё время'],['24','24 часа'],['168','7 дней']],eventFilter.period)+check('Непросмотренные','event-read',eventFilter.read)+check('Активные','event-active',eventFilter.active)+'</div><div>'+run('Отметить все просмотренными',()=>save(()=>firmChange(f,next=>scopedEvents(next).forEach(e=>{e.read=true}))))+'</div><div id="event-results" class="stack"></div></div>';
+  const total=eventFilterCounts(f);
+  const chips=[['read','Непросмотренные'],['active','Активные']].map(([key,label])=>'<button type="button" class="filter-chip" aria-pressed="'+eventFilter[key]+'" data-event-filter="'+key+'">'+label+' <span>'+total[key]+'</span></button>').join('');
+  return '<div class="stack"><div class="row spread"><div class="row event-chips">'+chips+'</div>'+run('Отметить все просмотренными',()=>save(()=>firmChange(f,next=>scopedEvents(next).forEach(e=>{e.read=true}))))+'</div><div id="event-results" class="stack"></div></div>';
 }
 function bindEvents(f) {
   const container=document.querySelector('#event-results');
   if(!container) return;
   const selected=activeRoute.split('/')[3];
+  const currentFirm=()=>data.firms.find(x=>x.id===f.id);
   function draw() {
     const q=eventFilter.q.trim().toLocaleLowerCase();
-    const events=newest(scopedEvents(f)).filter(e=>{
+    const events=newest(scopedEvents(currentFirm())).filter(e=>{
       const text=(source(f,e).label+' '+statuses[e.state][1]).toLocaleLowerCase();
       return text.includes(q)&&(eventFilter.state==='all'||e.state===eventFilter.state)&&(eventFilter.period==='all'||e.time>=Date.now()-Number(eventFilter.period)*3600000)&&(!eventFilter.read||!e.read)&&(!eventFilter.active||e.active);
     });
@@ -29,7 +39,7 @@ function bindEvents(f) {
     }).join(''):empty('Событий по выбранным условиям нет.');
     container.querySelectorAll('[data-event]').forEach(el=>{
       const mark=()=>{
-        if(!el.open) return;
+        if(!el.open) {if(eventFilter.read)draw();return}
         const event=scopedEvents(data.firms.find(x=>x.id===f.id)).find(x=>x.id===el.dataset.event);
         if(event?.read!==false) return;
         try {
@@ -37,7 +47,8 @@ function bindEvents(f) {
           el.querySelector('[data-read]').textContent='Просмотрено';
           const nav=document.querySelector('.nav [href="#'+routeFor(f,'events')+'"] .counter');
           const count=counts(data.firms.find(x=>x.id===f.id)).unread;
-          if(nav){if(count)nav.textContent=count;else nav.remove()}
+          if(nav){nav.textContent=count;nav.hidden=!count}
+          document.querySelector('[data-event-filter=read] span').textContent=count;
         } catch(err){report(err.message)}
       };
       el.ontoggle=mark;
@@ -46,9 +57,17 @@ function bindEvents(f) {
   }
   const query=document.querySelector('#event-query');
   query.oninput=()=>{eventFilter.q=query.value;draw()};
-  [['event-state','state'],['event-period','period'],['event-read','read'],['event-active','active']].forEach(([name,key])=>{
+  [['event-state','state'],['event-period','period']].forEach(([name,key])=>{
     const el=document.querySelector('[name='+name+']');
-    el.onchange=()=>{eventFilter[key]=el.type==='checkbox'?el.checked:el.value;draw()};
+    el.onchange=()=>{eventFilter[key]=el.value;draw()};
+  });
+  document.querySelectorAll('[data-event-filter]').forEach(button=>{
+    button.onclick=()=>{
+      const key=button.dataset.eventFilter;
+      eventFilter[key]=!eventFilter[key];
+      button.setAttribute('aria-pressed',String(eventFilter[key]));
+      draw();
+    };
   });
   draw();
 }
@@ -62,10 +81,15 @@ function deviceSummary(f) {
   return 'Датчики '+devices.filter(d=>d.type==='sensor').length+' · Шлюзы '+devices.filter(d=>d.type==='gateway').length+' · Без связи '+devices.filter(d=>d.link==='offline').length;
 }
 let deviceFilters={q:'',link:'all',assignment:'all'};
+function devicesToolbar(f,tail) {
+  const gateway=tail[0]==='gateways';
+  const label=gateway?'Зарегистрировать шлюз':'Зарегистрировать датчик';
+  const register=f.role>=2&&!f.scope?run(label,()=>editDevice(f,gateway?'gateway':'sensor'), 'device-register','plus'):'';
+  return searchBox('device-query','Поиск устройства','Модель, ID, агрегат',deviceFilters.q)+toolbarSelect('Связь','device-link',[['all','Связь'],['online','На связи'],['offline','Нет связи']],deviceFilters.link)+(!gateway?toolbarSelect('Назначение','device-assignment',[['all','Назначение'],['linked','Назначен'],['free','Свободен']],deviceFilters.assignment):'')+register;
+}
 function devicesPage(f,tail) {
   const gateway=tail[0]==='gateways';
-  const type=gateway?'gateway':'sensor';
-  return '<div class="stack"><div class="row spread"><div class="row">'+link('Датчики',routeFor(f,'devices'),'button '+(!gateway?'active':''))+link('Шлюзы',routeFor(f,'devices','gateways'),'button '+(gateway?'active':''))+'</div>'+(f.role>=2&&!f.scope?run(gateway?'Зарегистрировать шлюз':'Зарегистрировать датчик',()=>editDevice(f,type),'primary'):'')+'</div><p class="muted">'+deviceSummary(f)+'</p><div class="toolbar"><input id="device-query" type="search" aria-label="Поиск устройства" placeholder="Модель, ID, агрегат" value="'+esc(deviceFilters.q)+'">'+select('Связь','device-link',[['all','Любая'],['online','На связи'],['offline','Нет связи']],deviceFilters.link)+(!gateway?select('Назначение','device-assignment',[['all','Любое'],['linked','Назначен'],['free','Свободен']],deviceFilters.assignment):'')+'</div><div id="device-results" class="stack"></div></div>';
+  return '<div class="stack"><div class="row spread"><div class="row">'+link('Датчики',routeFor(f,'devices'),'button '+(!gateway?'active':''))+link('Шлюзы',routeFor(f,'devices','gateways'),'button '+(gateway?'active':''))+'</div><p class="muted">'+deviceSummary(f)+'</p></div><div id="device-results" class="stack"></div></div>';
 }
 function bindDevices(f,tail) {
   const type=tail[0]==='gateways'?'gateway':'sensor';

@@ -6,13 +6,9 @@ const accountTabs=[['profile','Личные данные'],['preferences','Ин�
 const roleChoices=roles.map((n,i)=>[i,n]);
 const hasCoordinates=f=>Number.isFinite(f.lat)&&Number.isFinite(f.lon)&&Math.abs(f.lat)<=90&&Math.abs(f.lon)<=180;
 const safeLogo=logo=>typeof logo==='string'&&/^data:image\/(?:png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(logo);
-const firmLogo=f=>safeLogo(f.logo)?'<img class="logo firm-logo" src="'+esc(f.logo)+'" alt="">':'<span class="logo" aria-hidden="true">'+uiIcon('equipment')+'</span>';
-function equipmentMode(){
-  const mode=data.preferences.equipment;
-  return ['folders','tree'].includes(mode)?mode:matchMedia('(max-width:700px)').matches?'folders':'tree';
-}
+const firmLogo=f=>safeLogo(f.logo)?'<img class="logo firm-logo" src="'+esc(f.logo)+'" alt="">':'<span class="logo" aria-hidden="true">'+uiIcon('firm')+'</span>';
 function configTargetFor(page,f,section,tail,id){
-  if(page==='account')return {kind:'account',tab:accountTabs.some(([k])=>k===id)?id:'profile',fallback:'enterprises'};
+  if(page==='account')return {kind:'account',tab:accountTabs.some(([k])=>k===id)?id:'profile',fallback:entryRoute()};
   if(page!=='workspace'||!f)return null;
   if(section==='settings')return {kind:'firm',f,tab:'identity',fallback:routeFor(f)};
   if(section==='equipment'&&tail[0]==='asset'&&tail[2]==='settings'&&f.role>=1){
@@ -77,7 +73,7 @@ function membershipsView(s,scopes){
 function accountConfigBody(s){
   const a=s.accounts.find(a=>a.id==='demo-account');
   if(s.tab==='profile')return '<p class="notice">Личные данные демо-аккаунта. Используйте вымышленные сведения.</p>'+field('Имя','firstName',a.firstName,'required maxlength="80"')+field('Фамилия','lastName',a.lastName,'maxlength="80"')+field('Телефон','phone',a.phone,'type="tel" maxlength="40"')+field('Электронная почта','email',a.email,'type="email" maxlength="160"');
-  if(s.tab==='preferences')return select('Тема','theme',[['light','Светлая'],['dark','Тёмная'],['system','Как в системе']],data.preferences.theme)+select('Отображение оборудования','equipment',[['auto','По умолчанию (адаптивно)'],['folders','Папки и карточки'],['tree','Дерево']],data.preferences.equipment)+select('Язык','language',[['ru','Русский']],'ru')+'<p class="notice">По умолчанию на мобильном устройстве используются папки и карточки, на desktop — дерево.</p>';
+  if(s.tab==='preferences')return select('Тема','theme',[['light','Светлая'],['dark','Тёмная'],['system','Как в системе']],data.preferences.theme)+select('Язык','language',[['ru','Русский']],'ru');
   return '<p>Вход и доступ в прототипе работают в демонстрационном режиме. Реальная авторизация и восстановление пароля не подключены.</p>'+run('Сбросить демоданные',()=>confirmAction('Сбросить демоданные?','Локальные изменения во всех предприятиях будут заменены исходным набором.',()=>{const next=initialState();next.preferences=structuredClone(data.preferences);put(DATA_KEY,JSON.stringify(next));data=next;notice='Демоданные сброшены';finishConfig('enterprises')},'Сбросить'),'destructive');
 }
 function captureConfig(){
@@ -85,7 +81,7 @@ function captureConfig(){
   if(!s||!form)return;
   const v=formValues(form);
   s.invalid[s.tab]=!form.checkValidity();
-  if(s.kind==='asset'&&s.tab==='points') {s.forms.points={};return}
+  if(s.kind==='asset'&&s.tab==='points') {syncPointDraft(form);s.forms.points={};return}
   if(s.kind==='firm'&&s.tab==='access'){
     s.simRole=Number(v.simRole);s.simScope=v.simScope;s.inviteEmail=v.inviteEmail||'';
     for(const m of s.memberships){
@@ -118,11 +114,12 @@ function bindConfigurator(){
   if(!s||!form)return;
   document.querySelector('[name=config-tab]').onchange=e=>switchConfigTab(e.target.value);
   if(s.kind==='asset'&&s.tab==='points'){
-    drawPointEditor(s.f,s.focusOnce);
+    drawPointEditor(s.f,s.a.id,s.focusOnce);
   } else {
     if(!(s.kind==='firm'&&s.tab==='access'))restoreConfig(form,s.forms[s.tab]);
     if(s.kind==='asset'&&s.tab==='thresholds'&&s.focusOnce)form.querySelector('[data-point="'+CSS.escape(s.focusOnce)+'"] input')?.focus();
   }
+  bindEmblemPickers(form);
   s.focusOnce=null;
   form.oninput=()=>{dirty=true};
   form.onchange=()=>{dirty=true};
@@ -224,7 +221,7 @@ function saveConfig(destination){
       commit(next=>{
         const a=next.accounts.find(x=>x.id==='demo-account'),v=s.forms.profile;
         if(v){failing='profile';if(!v.firstName.trim())throw new Error('Укажите имя.');const email=v.email.trim().toLowerCase();if(email&&next.accounts.some(x=>x.id!==a.id&&x.email?.toLowerCase()===email))throw new Error('Email уже связан с другим аккаунтом.');Object.assign(a,{firstName:v.firstName.trim(),lastName:v.lastName.trim(),phone:v.phone.trim(),email});next.profile=[a.firstName,a.lastName].filter(Boolean).join(' ')}
-        if(s.forms.preferences){const {theme,equipment}=s.forms.preferences;next.preferences={theme,equipment}}
+        if(s.forms.preferences) next.preferences.theme=s.forms.preferences.theme;
       });
       theme();
     }

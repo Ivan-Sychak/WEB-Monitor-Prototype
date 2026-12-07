@@ -1,9 +1,8 @@
 'use strict';
-let equipmentSearch='', equipmentFilter='all', equipmentFirm='', lastEquipmentFilterRoute='';
+let equipmentSearch='', equipmentFilter='all', equipmentFirm='', lastEquipmentRoute='', searchOpen=false;
 const equipmentNavigation = new Map();
-let resumedEquipment = '';
 function equipmentNavState(f) {
-  if(!equipmentNavigation.has(f.id)) equipmentNavigation.set(f.id,{tail:[],expanded:new Set(),scrollTop:0});
+  if(!equipmentNavigation.has(f.id)) equipmentNavigation.set(f.id,{tail:[],expanded:new Set(),scrollTop:0,visible:pref('wm-tree-'+f.id,data.preferences.equipment==='folders'?'closed':'open')==='open'});
   return equipmentNavigation.get(f.id);
 }
 function equipmentSelection(f,tail) {
@@ -16,14 +15,7 @@ function equipmentSelection(f,tail) {
   const valid=(!['folder','asset'].includes(kind)||Boolean(folder||asset))&&(view!=='point'||Boolean(point));
   return {kind,view,asset,point,folderId,path,folder,valid};
 }
-function equipmentNavRoute(f,section,mobile) {
-  if(section==='equipment'||mobile) return routeFor(f,'equipment');
-  const {tail}=equipmentNavState(f);
-  return equipmentSelection(f,tail).valid?routeFor(f,'equipment',...tail):routeFor(f,'equipment');
-}
 function rememberEquipmentRoute(f,tail,previousRoute) {
-  const resume=resumedEquipment===activeRoute;
-  resumedEquipment='';
   const selection=equipmentSelection(f,tail);
   if(!selection.valid||selection.view==='settings') return selection;
   const state=equipmentNavState(f);
@@ -31,7 +23,7 @@ function rememberEquipmentRoute(f,tail,previousRoute) {
   const ancestorIds=ancestors.map(parent=>parent.id);
   if(selection.point) ancestorIds.push(selection.asset.id);
   const ancestry=ancestorIds.join('/');
-  if(!resume&&(previousRoute!==activeRoute||state.ancestry!==ancestry)) {
+  if(previousRoute!==activeRoute||state.ancestry!==ancestry) {
     ancestorIds.forEach(id=>state.expanded.add(id));
   }
   state.tail=tail;
@@ -44,20 +36,21 @@ function scopedFolders(f) {
   visibleAssets(f).forEach(a=>foldersPath(f,a.parent).forEach(x=>ids.add(x.id)));
   return f.folders.filter(x=>ids.has(x.id)||foldersPath(f,x.parent).some(p=>p.id===f.scope));
 }
-function equipmentCrumbs(f,{path,folder,asset,point}) {
-  if(!folder&&!asset) return '';
-  const parts=[link('Оборудование',routeFor(f,'equipment'))];
-  path.forEach(x=>{
-    if(x!==folder) parts.push(link(x.name,routeFor(f,'equipment','folder',x.id)));
-  });
-  if(point) parts.push(link(asset.name,assetRoute(f,asset)));
-  parts.push('<span aria-current="page">'+esc((point||asset||folder).name)+'</span>');
-  return '<nav class="row crumbs" aria-label="Путь">'+parts.join('<span aria-hidden="true">›</span>')+'</nav>';
+function equipmentAddress(f,{path,folder,asset,point},searchable) {
+  const items=[{route:routeFor(f,'equipment'),label:path.length||asset?'Оборудование':'Всё предприятие'}];
+  path.filter(x=>x!==folder).forEach(x=>items.push({route:routeFor(f,'equipment','folder',x.id),label:x.name}));
+  if(point) items.push({route:assetRoute(f,asset),label:asset.name});
+  const crumb=x=>'<a href="#'+esc(x.route)+'" title="'+esc(x.label)+'">'+esc(x.label)+'</a>';
+  const chevron=uiIcon('chevron','address-chevron');
+  const middle=items.length>2?'<details class="address-overflow"><summary title="Промежуточные уровни" aria-label="Промежуточные уровни">'+uiIcon('more')+'</summary><div class="menu stack">'+items.slice(1,-1).map(crumb).join('')+'</div></details>'+chevron:'';
+  const trail=crumb(items[0])+(items.length>1?chevron+middle+crumb(items.at(-1)):'');
+  const control=(id,label,icon)=>'<button id="'+id+'" type="button" aria-label="'+label+'" title="'+label+'">'+uiIcon(icon)+'</button>';
+  return '<div class="workspace-address"><div class="address-display" '+(searchable&&searchOpen?'hidden':'')+'><nav class="address-trail" aria-label="Путь к объекту">'+uiIcon('equipment')+trail+'</nav>'+(searchable?control('equipment-search-open','Поиск в текущей ветви','search'):'')+'</div>'+(searchable?'<div class="address-search" '+(searchOpen?'':'hidden')+'>'+uiIcon('search')+'<input id="equipment-search" type="search" aria-label="Поиск в текущей ветви" placeholder="Название, тип или инвентарный номер" value="'+esc(equipmentSearch)+'">'+control('equipment-search-close','Закрыть поиск','close')+'</div>':'')+'</div>';
 }
 function folderOptions(f,excluded='') {
   return [['','Корень предприятия'],...f.folders.filter(x=>x.id!==excluded&&!foldersPath(f,x.parent).some(p=>p.id===excluded)).sort((a,b)=>foldersPath(f,a.id).map(x=>x.name).join(' / ').localeCompare(foldersPath(f,b.id).map(x=>x.name).join(' / '))).map(x=>[x.id,foldersPath(f,x.id).map(y=>y.name).join(' / ')])];
 }
-function equipmentTree(f,{folder,asset,point,valid}) {
+function equipmentTree(f,{folder,asset,point,valid},visible) {
   const {expanded}=equipmentNavState(f);
   const assets=visibleAssets(f), folders=scopedFolders(f);
   const selected=valid?(point?.id||asset?.id||folder?.id):null;
@@ -66,21 +59,18 @@ function equipmentTree(f,{folder,asset,point,valid}) {
     const groupId='tree-node-'+item.id;
     const open=expanded.has(item.id);
     const toggle=children?'<button type="button" class="tree-toggle" aria-label="Ветвь: '+esc(item.name)+'" aria-expanded="'+open+'" aria-controls="'+esc(groupId)+'" data-branch="'+esc(item.id)+'">'+uiIcon('chevron')+'</button>':'<span class="tree-spacer"></span>';
-    const name='<a class="tree-link" href="#'+esc(route)+'" title="'+esc(item.name)+'" '+(item.id===selected?'aria-current="page"':'')+'>'+uiIcon(icon)+'<span>'+esc(item.name)+'</span></a>';
+    const name='<a class="tree-link" href="#'+esc(route)+'" title="'+esc(item.name)+'" '+(item.id===selected?'aria-current="page"':'')+'>'+uiIcon(icon,emblemClass(item))+'<span>'+esc(item.name)+'</span></a>';
     return '<li><div class="tree-row">'+toggle+name+'</div>'+(children?list(children,groupId,open):'')+'</li>';
   }
   function branch(parent) {
-    const folderNodes=folders.filter(x=>x.parent===parent).map(x=>node(x,routeFor(f,'equipment','folder',x.id),'folder',branch(x.id)));
-    const assetNodes=assets.filter(x=>x.parent===parent).map(x=>node(x,assetRoute(f,x),'equipment',x.points.map(p=>node(p,assetRoute(f,x,'point',p.id),'point')).join('')));
+    const folderNodes=folders.filter(x=>x.parent===parent).map(x=>node(x,routeFor(f,'equipment','folder',x.id),emblemIcon(x,'folder'),branch(x.id)));
+    const assetNodes=assets.filter(x=>x.parent===parent).map(x=>node(x,assetRoute(f,x),emblemIcon(x,'asset'),x.points.map(p=>node(p,assetRoute(f,x,'point',p.id),'point')).join('')));
     return folderNodes.concat(assetNodes).join('');
   }
   const items=branch('');
-  return items?'<div class="sidebar-tree" role="group" aria-label="Дерево оборудования">'+list(items)+'</div>':'';
+  return '<div id="workspace-equipment-tree" class="sidebar-tree" role="group" aria-label="Дерево оборудования" '+(visible?'':'hidden')+'>'+(items?list(items):'<small>Оборудование пока не добавлено</small>')+'</div>';
 }
-function bindEquipmentTree(f) {
-  const tree=app.querySelector('.sidebar-tree');
-  if(!tree||!tree.getClientRects().length) return;
-  const state=equipmentNavState(f);
+function positionEquipmentTree(tree,state) {
   tree.scrollTop=state.scrollTop;
   const selected=tree.querySelector('[aria-current="page"]');
   if(selected?.getClientRects().length) {
@@ -88,7 +78,11 @@ function bindEquipmentTree(f) {
     if(row.top<view.top) tree.scrollTop+=row.top-view.top;
     if(row.bottom>view.bottom) tree.scrollTop+=row.bottom-view.bottom;
   }
-  tree.addEventListener('scroll',()=>{state.scrollTop=tree.scrollTop},{passive:true});
+}
+function bindEquipmentTree(f,tree) {
+  const state=equipmentNavState(f);
+  if(!tree.hidden)positionEquipmentTree(tree,state);
+  tree.addEventListener('scroll',()=>{if(!tree.hidden)state.scrollTop=tree.scrollTop},{passive:true});
   tree.addEventListener('click',event=>{
     const toggle=event.target.closest('[data-branch]');
     if(!toggle) return;
@@ -130,7 +124,7 @@ function assetCard(f,a){
   const graph=m?.points?'<svg viewBox="0 0 120 38" class="sparkline" role="img" aria-label="Синтетическая история виброскорости за 24 часа до последнего измерения"><polyline points="'+m.points+'" stroke="currentColor" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>':'<div class="sparkline-placeholder" aria-label="История недоступна"></div>';
   const trend=Number.isFinite(m?.delta)?'<small class="card-trend">'+(m.delta>0?'+':'')+Math.round(m.delta)+'% за 24 ч</small>':'';
   const latest=a.points.filter(p=>Number.isFinite(p.measured)).sort((x,y)=>y.measured-x.measured)[0];
-  return '<article class="panel equipment-card asset-card state-'+state+'"><div class="card-header"><span class="machine-badge">'+machineIcon(a.type||a.name)+'</span><div class="card-identity">'+link(a.name,route,'card-title')+'<small>'+esc(subtitle)+'</small></div>'+statePill(state)+'</div><div class="measurement-block"><div><small>Виброскорость, мм/с</small><strong class="measurement-value">'+(m?m.value.toFixed(1):'—')+'</strong><small class="measurement-note">'+(m?'Последнее известное · '+esc(m.p.name):'Достоверное значение недоступно')+'</small></div><div class="card-series">'+trend+graph+'</div></div><div class="card-meta">'+cardMeta('rpm','— об/мин','Измеренные обороты отсутствуют')+cardMeta('temp','— °C','Измеренная температура отсутствует')+cardMeta('point',a.points.length+' точек')+cardMeta('clock',relativeMeasurement(latest?.measured),latest?fmt(latest.measured):'')+'</div><div class="card-bottom"><small>Инв. № '+esc(a.serial||'—')+'</small>'+(f.role>=1?context([link('Редактировать',assetRoute(f,a,'settings','passport')),link('Переместить',assetRoute(f,a,'settings','move')),link('Удалить',assetRoute(f,a,'settings','delete'))]):'')+'</div></article>';
+  return '<article class="panel equipment-card asset-card state-'+state+'"><div class="card-header"><span class="machine-badge">'+uiIcon(emblemIcon(a,'asset'),'machine-icon '+emblemClass(a))+'</span><div class="card-identity">'+link(a.name,route,'card-title')+'<small>'+esc(subtitle)+'</small></div>'+statePill(state)+'</div><div class="measurement-block"><div><small>Виброскорость, мм/с</small><strong class="measurement-value">'+(m?m.value.toFixed(1):'—')+'</strong><small class="measurement-note">'+(m?'Последнее известное · '+esc(m.p.name):'Достоверное значение недоступно')+'</small></div><div class="card-series">'+trend+graph+'</div></div><div class="card-meta">'+cardMeta('rpm','— об/мин','Измеренные обороты отсутствуют')+cardMeta('temp','— °C','Измеренная температура отсутствует')+cardMeta('point',a.points.length+' точек')+cardMeta('clock',relativeMeasurement(latest?.measured),latest?fmt(latest.measured):'')+'</div><div class="card-bottom"><small>Инв. № '+esc(a.serial||'—')+'</small>'+(f.role>=1?context([link('Редактировать',assetRoute(f,a,'settings','passport')),link('Переместить',assetRoute(f,a,'settings','move')),link('Удалить',assetRoute(f,a,'settings','delete'))]):'')+'</div></article>';
 }
 function folderStateSummary(f,assets) {
   const countsByState=new Map();
@@ -147,12 +141,13 @@ function folderCard(f,folder,x){
   const children=visibleAssets(f).filter(a=>foldersPath(f,a.parent).some(p=>p.id===x.id));
   const subfolders=scopedFolders(f).filter(y=>foldersPath(f,y.parent).some(p=>p.id===x.id));
   const summary=folderStateSummary(f,children);
-  return '<article class="panel equipment-card folder-card"><div class="card-header"><span class="machine-badge folder-badge">'+uiIcon('folder','machine-icon')+'</span><div class="card-identity">'+link(x.name,routeFor(f,'equipment','folder',x.id),'card-title')+'<small>Папка оборудования</small></div></div><div class="folder-summary measurement-block"><div><small>Вложенные объекты</small><strong class="measurement-value">'+(children.length+subfolders.length)+'</strong><small>'+children.length+' агрег. · '+subfolders.length+' пап.</small></div><div class="folder-states">'+(summary.length?folderStatusPills(summary):'<small>Нет агрегатов</small>')+'</div></div><div class="card-bottom"><small>Открыть папку</small>'+(f.role>=1&&!f.scope?context([run('Редактировать',()=>editFolder(f,folder,x)),run('Переместить',()=>moveFolder(f,x)),run('Удалить',()=>deleteFolder(f,x))]):'')+'</div></article>';
+  return '<article class="panel equipment-card folder-card"><div class="card-header"><span class="machine-badge folder-badge">'+uiIcon(emblemIcon(x,'folder'),'machine-icon '+emblemClass(x))+'</span><div class="card-identity">'+link(x.name,routeFor(f,'equipment','folder',x.id),'card-title')+'<small>Папка оборудования</small></div></div><div class="folder-summary measurement-block"><div><small>Вложенные объекты</small><strong class="measurement-value">'+(children.length+subfolders.length)+'</strong><small>'+children.length+' агрег. · '+subfolders.length+' пап.</small></div><div class="folder-states">'+(summary.length?folderStatusPills(summary):'<small>Нет агрегатов</small>')+'</div></div><div class="card-bottom"><small>Открыть папку</small>'+(f.role>=1&&!f.scope?context([run('Редактировать',()=>editFolder(f,folder,x)),run('Переместить',()=>moveFolder(f,x)),run('Удалить',()=>deleteFolder(f,x))]):'')+'</div></article>';
 }
 function equipmentResults(f,folder) {
   const q=equipmentSearch.trim().toLocaleLowerCase(),filtering=q||equipmentFilter!=='all';
   const assets=visibleAssets(f).filter(a=>{
     if(!filtering)return a.parent===folder;
+    if(folder&&!foldersPath(f,a.parent).some(p=>p.id===folder))return false;
     const state=assetState(f,a);
     return (pathLabel(f,a)+' '+a.type+' '+a.serial).toLocaleLowerCase().includes(q)&&(equipmentFilter==='all'||equipmentFilter===state||equipmentFilter==='problems'&&state!=='ok');
   });
@@ -187,26 +182,39 @@ function equipmentHeading(f,selection) {
     ],'Настройки папки','settings','object-gear');
   }
   const title=valid&&(point?.name||asset?.name||folder?.name)||'Оборудование';
-  return '<div class="equipment-heading">'+(valid?equipmentCrumbs(f,selection):'')+'<div class="row"><h1>'+esc(title)+'</h1>'+state+settings+'</div></div>';
+  const searchable=valid&&!asset;
+  const filters=searchable?toolbarSelect('Состояние','equipment-filter',[['all','Все'],['problems','Активные проблемы'],...Object.entries(statuses).map(([k,[,n]])=>[k,n])],equipmentFilter):'';
+  const add=searchable&&f.role>=1&&!f.scope?context([
+    run('Создать папку',()=>editFolder(f,selection.folderId)),
+    run('Создать агрегат',()=>editAsset(f,selection.folderId))
+  ],'Добавить объект','plus','toolbar-icon'):'';
+  return pageHeader(title,valid?equipmentAddress(f,selection,searchable)+filters+add:'',state+settings);
 }
 function equipment(f,tail,selection) {
   const [kind,id,,,tab]=tail;
   const {asset:a,point:p,folderId:folder,view,valid}=selection;
-  if(equipmentFirm!==f.id){equipmentFirm=f.id;equipmentSearch='';equipmentFilter='all'}
-  if(kind==='filter'&&lastEquipmentFilterRoute!==activeRoute){equipmentSearch='';equipmentFilter=id||'all'}
-  if(kind!=='filter'&&lastEquipmentFilterRoute.includes('/filter/')){equipmentSearch='';equipmentFilter='all'}
-  lastEquipmentFilterRoute=activeRoute;
+  if(equipmentFirm!==f.id) {
+    equipmentFirm=f.id;
+    equipmentFilter='all';
+  }
+  if(lastEquipmentRoute!==activeRoute) {
+    equipmentSearch='';
+    searchOpen=false;
+    if(kind==='filter') equipmentFilter=id||'all';
+    else if(lastEquipmentRoute.includes('/filter/')) equipmentFilter='all';
+  }
+  lastEquipmentRoute=activeRoute;
   if(!valid) return empty('Объект недоступен.')+link('К оборудованию',routeFor(f,'equipment'));
-  const tools=a?'':'<div class="toolbar equipment-toolbar"><label class="search-field">'+uiIcon('search')+'<input id="equipment-search" type="search" placeholder="Поиск оборудования" aria-label="Поиск агрегата" value="'+esc(equipmentSearch)+'"></label>'+select('Состояние','equipment-filter',[['all','Все'],['problems','Активные проблемы'],...Object.entries(statuses).map(([k,[,n]])=>[k,n])],equipmentFilter)+(f.role>=1&&!f.scope?context([run('Создать папку',()=>editFolder(f,folder)),run('Создать агрегат',()=>editAsset(f,folder))],'＋ Добавить'):'')+'</div>';
   const body=a?(view==='settings'?empty('Настройки недоступны для выбранной демо-роли.'):p?pointPage(f,a,p,tab):assetOverview(f,a)):'<div id="equipment-results" class="stack">'+equipmentResults(f,folder)+'</div>';
-  return '<div class="stack equipment-page">'+tools+'<div class="stack equipment-body">'+body+'</div></div>';
+  return '<div class="stack equipment-page"><div class="stack equipment-body">'+body+'</div></div>';
 }
 function editFolder(f,parent,folder) {
-  dialog(folder?'Редактировать папку':'Создать папку',field('Название','name',folder?.name,'required maxlength="80"'),v=>save(()=>firmChange(f,next=>{
+  dialog(folder?'Редактировать папку':'Создать папку','<div class="emblem-title">'+emblemPicker(folder,'folder')+field('Название','name',folder?.name,'required maxlength="80"')+'</div>',v=>save(()=>firmChange(f,next=>{
     const name=v.name.trim();
     if(!name) throw new Error('Укажите название папки.');
-    if(folder) next.folders.find(x=>x.id===folder.id).name=name;
-    else next.folders.push({id:uid(),parent,name});
+    const emblem=emblemValue(v,'folder');
+    if(folder) Object.assign(next.folders.find(x=>x.id===folder.id),{name,emblem});
+    else next.folders.push({id:uid(),parent,name,emblem});
   })));
 }
 function moveFolder(f,folder) {
@@ -225,12 +233,12 @@ function deleteFolder(f,folder) {
   });
 }
 function passport(a={}) {
-  return field('Название','name',a.name,'required maxlength="80"')+field('Тип','type',a.type,'maxlength="80"')+field('Инвентарный номер','serial',a.serial,'maxlength="80"');
+  return field('Название','name',a.name,'required maxlength="80"')+field('Тип','type',a.type,'maxlength="80"')+field('Инвентарный номер','serial',a.serial,'maxlength="80"')+emblemPicker(a,'asset');
 }
 function editAsset(f,parent) {
   dialog('Добавить агрегат',passport(),v=>{
     if(!v.name.trim()) throw new Error('Укажите название.');
-    const a={id:uid(),name:v.name.trim(),type:v.type.trim(),serial:v.serial.trim(),parent,points:[],rules:{enabled:true,notify:false,confirmations:5,background:.4,hysteresis:.1,repeat:24},config:{interval:15,targets:[]}};
+    const a={id:uid(),name:v.name.trim(),type:v.type.trim(),serial:v.serial.trim(),emblem:emblemValue(v,'asset'),parent,points:[],rules:{enabled:true,notify:false,confirmations:5,background:.4,hysteresis:.1,repeat:24},config:{interval:15,targets:[]}};
     firmChange(f,next=>next.assets.push(a));
     notice='Агрегат создан';
     go(assetRoute(f,a));
@@ -264,25 +272,55 @@ function assetSettings(f,a,tab='passport',focus) {
   return body;
 }
 const newPoint=()=>({id:uid(),name:'',state:'missing',warn:4,alarm:7,history:false,sid:''});
-function availableSensor(f,d,p) {
-  if(d.type!=='sensor') return false;
-  if(d.id===p.sid) return true;
-  const current=assignedTo(f,d.id);
-  const editedAsset=f.assets.find(a=>a.points.some(x=>x.id===current?.pid));
-  const currentAsset=activeRoute.split('/')[4];
-  return (!editedAsset||editedAsset.id===currentAsset)&&!draftPoints.some(x=>x.sid===d.id);
+function availableSensor(f,assetId,device,point) {
+  if(device.type!=='sensor') return false;
+  if(device.id===point.sid) return true;
+  const current=assignedTo(f,device.id);
+  return (!current||current.aid===assetId)&&!draftPoints.some(x=>x.sid===device.id);
 }
-function drawPointEditor(f,focus) {
+function syncPointDraft(form) {
+  form.querySelectorAll('#point-editor [data-point]').forEach(row=>{
+    const point=draftPoints.find(p=>p.id===row.dataset.point);
+    if(!point)return;
+    point.name=row.querySelector('[name=point-name]').value;
+    const sensor=row.querySelector('[name=point-sensor]');
+    if(sensor) point.sid=sensor.value;
+  });
+}
+function drawPointEditor(f,assetId,focus) {
   const node=document.querySelector('#point-editor');
   if(!node) return;
-  node.innerHTML=(draftPoints.length?table(['№','Название точки','Датчик',''],draftPoints.map((p,i)=>'<tr data-point="'+p.id+'">'+cells(i+1,field('Название','point-name',p.name,'required maxlength="80"'),f.role>=2?select('Датчик','point-sensor',[['','Не назначен'],...f.devices.filter(d=>availableSensor(f,d,p)).map(d=>[d.id,d.name])],p.sid):esc(f.devices.find(d=>d.id===p.sid)?.name||'Не назначен'),'<button type="button" data-remove="'+p.id+'" class="destructive" aria-label="Удалить точку '+esc(p.name)+'">×</button>').slice(4)).join(''),'compact point-table'):'<p class="muted">Добавьте первую точку.</p>')+'<button type="button" id="add-point">Добавить точку</button>';
-  node.querySelectorAll('[name=point-name]').forEach(input=>input.oninput=()=>{draftPoints.find(p=>p.id===input.closest('tr').dataset.point).name=input.value;dirty=true});
-  node.querySelectorAll('[name=point-sensor]').forEach(input=>input.onchange=()=>{draftPoints.find(p=>p.id===input.closest('tr').dataset.point).sid=input.value;dirty=true;drawPointEditor(f)});
+  const devicesFor=point=>[['','Не назначен'],...f.devices.filter(d=>availableSensor(f,assetId,d,point)).map(d=>[d.id,d.name])];
+  const rows=draftPoints.map((p,i)=>{
+    const name=field('Название','point-name',p.name,'required maxlength="80"');
+    const sensor=f.role>=2?select('Датчик','point-sensor',devicesFor(p),p.sid):esc(f.devices.find(d=>d.id===p.sid)?.name||'Не назначен');
+    const remove='<button type="button" data-remove="'+esc(p.id)+'" class="destructive" aria-label="Удалить точку '+esc(p.name)+'">'+uiIcon('close')+'</button>';
+    return '<tr data-point="'+esc(p.id)+'">'+cells(i+1,name,sensor,remove).slice(4);
+  }).join('');
+  node.innerHTML=(rows?table(['№','Название точки','Датчик',''],rows,'compact point-table'):'<p class="muted">Добавьте первую точку.</p>')+'<button type="button" id="add-point">Добавить точку</button>';
+  node.oninput=()=>{syncPointDraft(node.closest('form'));dirty=true};
+  node.onchange=e=>{
+    if(e.target.name!=='point-sensor')return;
+    syncPointDraft(node.closest('form'));
+    node.querySelectorAll('[name=point-sensor]').forEach(select=>{
+      const point=draftPoints.find(p=>p.id===select.closest('tr').dataset.point);
+      select.innerHTML=devicesFor(point).map(([key,label])=>option(key,label,point.sid)).join('');
+    });
+    dirty=true;
+  };
   node.querySelectorAll('[data-remove]').forEach(button=>button.onclick=()=>confirmAction('Удалить точку?','При сохранении её история будет удалена, а датчик освободится.',()=>{
+    syncPointDraft(node.closest('form'));
     draftPoints=draftPoints.filter(p=>p.id!==button.dataset.remove);
-    dirty=true;drawPointEditor(f);
+    dirty=true;
+    drawPointEditor(f,assetId);
   }));
-  node.querySelector('#add-point').onclick=()=>{const p=newPoint();draftPoints.push(p);dirty=true;drawPointEditor(f,p.id)};
+  node.querySelector('#add-point').onclick=()=>{
+    syncPointDraft(node.closest('form'));
+    const point=newPoint();
+    draftPoints.push(point);
+    dirty=true;
+    drawPointEditor(f,assetId,point.id);
+  };
   if(focus) node.querySelector('[data-point="'+CSS.escape(focus)+'"] input')?.focus();
 }
 function bindEquipment(f,tail) {
@@ -292,6 +330,21 @@ function bindEquipment(f,tail) {
   const search=document.querySelector('#equipment-search');
   function refreshResults(){document.querySelector('#equipment-results').innerHTML=equipmentResults(f,folder)}
   if(search){
+    const display=document.querySelector('.address-display'),mode=document.querySelector('.address-search'),toggle=document.querySelector('#equipment-search-open');
+    const setSearch=open=>{
+      searchOpen=open;
+      display.hidden=open;
+      mode.hidden=!open;
+      if(open) search.focus();
+      else {
+        equipmentSearch=search.value='';
+        refreshResults();
+        toggle.focus();
+      }
+    };
+    toggle.onclick=()=>setSearch(true);
+    document.querySelector('#equipment-search-close').onclick=()=>setSearch(false);
+    search.onkeydown=e=>{if(e.key==='Escape'){e.stopPropagation();e.preventDefault();setSearch(false)}};
     search.oninput=()=>{equipmentSearch=search.value;refreshResults()};
     document.querySelector('[name=equipment-filter]').onchange=e=>{equipmentFilter=e.target.value;refreshResults()};
   }
@@ -304,7 +357,7 @@ function updateAsset(f,a,tab,v) {
   const current=f.assets.find(x=>x.id===a.id);
   if(tab==='passport'){
     if(!v.name.trim()) throw new Error('Укажите название.');
-    Object.assign(current,{name:v.name.trim(),type:v.type.trim(),serial:v.serial.trim()});
+    Object.assign(current,{name:v.name.trim(),type:v.type.trim(),serial:v.serial.trim(),emblem:emblemValue(v,'asset')});
   }
   if(tab==='move') current.parent=v.parent;
   if(tab==='points'){

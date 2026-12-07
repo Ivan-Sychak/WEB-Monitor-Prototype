@@ -5,7 +5,11 @@ const iconPaths={
   equipment:'<path d="m12 3 9 5-9 5-9-5zM3 12l9 5 9-5M3 16l9 5 9-5"/>',
   events:'<path d="M5 17h14l-2-3V9a5 5 0 0 0-10 0v5zM10 20h4"/>',
   devices:'<path d="M12 5v15M8 20h8M8 9a5 5 0 0 0 0 7M16 9a5 5 0 0 1 0 7M5 6a9 9 0 0 0 0 13M19 6a9 9 0 0 1 0 13"/><circle cx="12" cy="10" r="1.5"/>',
-  settings:'<path d="M10 3h4l.6 2.5 2 .9 2.2-1.3 2.7 2.7-1.3 2.2.9 2 2.5.6v4l-2.5.6-.9 2 1.3 2.2-2.7 2.7-2.2-1.3-2 .9-.6 2.5h-4l-.6-2.5-2-.9-2.2 1.3-2.7-2.7 1.3-2.2-.9-2L1 16.6v-4l2.5-.6.9-2-1.3-2.2L5.8 5.1 8 6.4l2-.9z" transform="translate(2 -1) scale(.82)"/><circle cx="12" cy="12" r="3"/>',
+  settings:'<path d="M9 2h6l1 4 3-1 3 5-3 2 3 2-3 5-3-1-1 4H9l-1-4-3 1-3-5 3-2-3-2 3-5 3 1z"/><circle cx="12" cy="12" r="3.2"/>',
+  firm:'<path d="M3 21V8l6 4V8l6 4V4h5l1 17zM7 17h2m3 0h2m3 0h1"/>',
+  enterprises:'<rect x="3" y="5" width="8" height="15" rx="1"/><path d="M11 9h8a2 2 0 0 1 2 2v9H3M7 9h.01M7 13h.01M7 17h.01M16 13h.01M16 17h.01"/>',
+  close:'<path d="m6 6 12 12M18 6 6 18"/>',
+  maximize:'<path d="M9 3H3v6m12-6h6v6M3 15v6h6m6 0h6v-6"/>',
   user:'<circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/>',
   folder:'<path d="M3 7V5h7l2 2h9v13H3z"/><path d="M3 10h18"/>',
   point:'<circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="8"/><path d="M12 1v3M12 20v3M1 12h3M20 12h3"/>',
@@ -21,7 +25,7 @@ const iconPaths={
   chevron:'<path d="m9 5 7 7-7 7"/>', back:'<path d="m15 5-7 7 7 7"/>',
   plus:'<path d="M12 5v14M5 12h14"/>',
   search:'<circle cx="10" cy="10" r="6"/><path d="m15 15 6 6"/>',
-  panel:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/>',
+  panel:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/>',
   ok:'<circle cx="12" cy="12" r="9"/><path d="m7 12 3 3 7-7"/>',
   warn:'<path d="m12 3 10 18H2zM12 9v5M12 17h.01"/>',
   alarm:'<path d="m12 2 10 10-10 10L2 12zM12 7v6M12 16h.01"/>',
@@ -31,7 +35,7 @@ const iconPaths={
 function uiIcon(name,cls=''){
   return '<svg class="ui-icon '+cls+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(iconPaths[name]||iconPaths.equipment)+'</svg>';
 }
-function machineIcon(type=''){
+function machineIconName(type=''){
   const text=type.toLocaleLowerCase();
-  return uiIcon(text.includes('вентил')||text.includes('дымос')?'fan':text.includes('насос')?'pump':text.includes('двигател')?'motor':text.includes('редуктор')?'gear':text.includes('компрессор')?'compressor':'equipment','machine-icon');
+  return text.includes('вентил')||text.includes('дымос')?'fan':text.includes('насос')?'pump':text.includes('двигател')?'motor':text.includes('редуктор')?'gear':text.includes('компрессор')?'compressor':'equipment';
 }

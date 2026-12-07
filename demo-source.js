@@ -23,7 +23,7 @@ function seed() {
       id:'e'+p.id, aid:a.id,pid:p.id,state:p.state,active:true,read:false,time:now-1800000
     })));
     events.push({id:'e-old',aid:'a0',pid:'p0',state:'warn',active:false,read:i===1,time:now-86400000});
-    return {id:String(i),name:'Предприятие № '+code,city:'Площадка '+code,lat:-39+i*4,lon:-143+i*6,
+    return {id:String(i),name:'Предприятие № '+code,city:'Площадка '+code,address:'Адрес '+code,lat:-39+i*4,lon:-143+i*6,
       folders, assets, devices, assignments, events, users:[], channels:'Журнал', role:3, scope:''};
   });
 }
@@ -43,7 +43,7 @@ function normalizeState(state) {
   state.preferences??={theme:pref('wm-theme','system'),equipment:pref('wm-equipment-mode','auto')};
   for(const f of state.firms) {
     f.memberships??=[{accountId:'demo-account',position:'',role:3,scope:'',pending:false}];
-    f.fullName??=''; f.logo??=''; f.code??=''; f.activity??=''; f.email??=''; f.address??='';
+    f.fullName??=''; f.logo??=''; f.code??=''; f.activity??=''; f.email??=''; f.address??=/^Площадка \d{2}$/.test(f.city)?f.city.replace('Площадка','Адрес'):'';
     if(!Number.isFinite(f.lat)||!Number.isFinite(f.lon)){f.lat=null;f.lon=null}
   }
   return state;
@@ -64,4 +64,8 @@ function commit(change) {
   change(next);
   put(DATA_KEY,JSON.stringify(next));
   data = next;
+}
+
+function accessibleFirms(state=data) {
+  return state.firms.filter(f=>f.memberships.some(m=>m.accountId==='demo-account'&&!m.pending));
 }
