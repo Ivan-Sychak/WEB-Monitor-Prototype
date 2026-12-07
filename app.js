@@ -3,7 +3,7 @@ const app = document.querySelector('#app');
 const sections = [['home','⌂','Главная'],['equipment','▤','Оборудование'],['events','♧','Журнал событий'],['devices','◉','Устройства'],['settings','⚙','Настройки']];
 const cols = [['total','Агрегаты',''],['points','Точки',''],...Object.entries(statuses).map(([k,[,n,c]])=>[k,n,c]),['unread','Новые события','accent']];
 const esc = value => String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
-const badge = k => '<span class="'+statuses[k][2]+'">'+statuses[k][0]+' '+statuses[k][1]+'</span>';
+const badge = k => '<span class="status-label '+statuses[k][2]+'">'+uiIcon(k)+esc(statuses[k][1])+'</span>';
 const btn = (label,action,cls='') => '<button type="button" class="'+cls+'" data-action="'+esc(action)+'">'+esc(label)+'</button>';
 const link = (label,route,cls='') => '<a class="'+cls+'" href="#'+esc(route)+'">'+esc(label)+'</a>';
 const option = (v,n,s) => '<option value="'+esc(v)+'"'+(String(v)===String(s)?' selected':'')+'>'+esc(n)+'</option>';
@@ -67,10 +67,10 @@ theme();
 systemTheme.addEventListener('change',()=>{if(data.preferences.theme==='system')theme()});
 function logout() { put('wm-demo','0'); go('login'); }
 function account() {
-  return '<details class="account"><summary>Мой аккаунт</summary><div class="menu stack"><div class="row spread"><strong>Личный аккаунт</strong>'+btn('×','close-menu')+'</div>'+link('Профиль','account')+link('Безопасность','account/security')+link('Предприятия','enterprises')+run('Выйти',logout)+'</div></details>';
+  return '<details class="account"><summary title="Мой аккаунт" aria-label="Мой аккаунт">'+uiIcon('user')+'<span class="account-name">'+esc(data.accounts.find(a=>a.id==='demo-account')?.firstName||'Мой аккаунт')+'</span></summary><div class="menu stack"><div class="row spread"><strong>Личный аккаунт</strong>'+btn('×','close-menu')+'</div>'+link('Личные настройки','account')+link('Интерфейс · тема и режим','account/preferences')+link('Безопасность','account/security')+link('Предприятия','enterprises')+run('Выйти',logout)+'</div></details>';
 }
 function context(items,label='⋮') {
-  return '<details class="context"><summary aria-label="'+(label==='⋮'?'Действия':label)+'">'+label+'</summary><div class="menu stack">'+items.join('')+'</div></details>';
+  return '<details class="context"><summary aria-label="'+(label==='⋮'||label==='⚙'?'Действия':label)+'">'+(label==='⋮'||label==='⚙'?uiIcon('more'):label==='＋ Добавить'?uiIcon('plus')+' Добавить':esc(label))+'</summary><div class="menu stack">'+items.join('')+'</div></details>';
 }
 function login() {
   return '<div class="login"><div class="login-inner"><div class="brand">WEB Monitor</div><p class="muted">Мониторинг оборудования</p><form class="panel stack" id="login"><h2>Вход в аккаунт</h2><p class="notice">Демонстрация. Используйте встроенный демо-аккаунт. Не вводите реальные пароли.</p>'+field('Логин','demo','demo','readonly')+'<label class="label">Пароль<input type="password" value="demo" readonly autocomplete="off"></label>'+check('Запомнить меня','remember',false)+'<button class="primary">Войти в демо</button>'+run('G　Войти через Google (демо)',()=>report('Google OAuth в демонстрации отключён.'))+'</form></div></div>';
@@ -112,7 +112,7 @@ function dashboard(f) {
 function workspace(f,section,tail) {
   const collapsed=pref('wm-sidebar','wide')==='compact';
   const unread=counts(f).unread;
-  return '<div class="workspace '+(collapsed?'collapsed':'')+'"><aside class="sidebar">'+'<a class="company back" href="#enterprises" title="К списку предприятий" aria-label="К списку предприятий · '+esc(f.name)+'"><span class="back-arrow" aria-hidden="true">‹</span>'+firmLogo(f)+'<strong>'+esc(f.name)+'</strong></a><nav class="nav">'+sections.map(([k,icon,name])=>'<a href="#'+routeFor(f,k)+'" title="'+name+'" aria-label="'+name+'" '+(k===section?'aria-current="page"':'')+'><span class="nav-icon" aria-hidden="true">'+icon+'</span><span class="nav-label">'+name+'</span>'+(k==='events'&&unread?'<small class="counter">'+unread+'</small>':'')+'</a>').join('')+'</nav>'+run(collapsed?'›':'‹ Свернуть',()=>{put('wm-sidebar',collapsed?'wide':'compact');render()},'collapse')+'</aside><main><header class="top"><h1>'+sections.find(s=>s[0]===section)[2]+'</h1></header>'+(section==='home'?dashboard(f):section==='equipment'?equipment(f,tail):section==='events'?eventsPage(f):section==='devices'?devicesPage(f,tail):settingsPage(f))+'</main></div>';
+  return '<div class="workspace '+(collapsed?'collapsed':'')+'"><aside class="sidebar">'+'<a class="company back" href="#enterprises" title="К списку предприятий" aria-label="К списку предприятий · '+esc(f.name)+'"><span class="back-arrow" aria-hidden="true">'+uiIcon('back')+'</span>'+firmLogo(f)+'<strong>'+esc(f.name)+'</strong></a><nav class="nav">'+sections.map(([k,icon,name])=>'<a href="#'+routeFor(f,k)+'" title="'+name+'" aria-label="'+name+'" '+(k===section?'aria-current="page"':'')+'><span class="nav-icon" aria-hidden="true">'+uiIcon(k)+'</span><span class="nav-label">'+name+'</span>'+(k==='events'&&unread?'<small class="counter">'+unread+'</small>':'')+'</a>').join('')+'</nav>'+run(collapsed?'›':'‹ Свернуть',()=>{put('wm-sidebar',collapsed?'wide':'compact');render()},'collapse')+'</aside><main><header class="top"><h1>'+sections.find(s=>s[0]===section)[2]+'</h1>'+account()+'</header>'+(section==='home'?dashboard(f):section==='equipment'?equipment(f,tail):section==='events'?eventsPage(f):section==='devices'?devicesPage(f,tail):settingsPage(f))+'</main></div>';
 }
 function render() {
   stopCharts();

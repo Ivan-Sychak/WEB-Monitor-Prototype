@@ -16,35 +16,72 @@ function folderOptions(f,excluded='') {
 }
 function tree(f,folder,a,p) {
   const assets=visibleAssets(f), folders=scopedFolders(f);
+  const treeLink=(label,route,icon,selected)=>'<a class="tree-link '+(selected?'selected':'')+'" href="#'+esc(route)+'" '+(selected?'aria-current="page"':'')+'>'+uiIcon(icon)+'<span>'+esc(label)+'</span></a>';
   function branch(parent) {
     return folders.filter(x=>x.parent===parent).map(x=>{
       const open=openTree.has(x.id)||foldersPath(f,folder).some(y=>y.id===x.id);
-      return '<details data-tree="'+x.id+'" '+(open?'open':'')+'><summary>'+link(x.name,routeFor(f,'equipment','folder',x.id),folder===x.id?'selected':'')+'</summary>'+branch(x.id)+'</details>';
-    }).join('')+assets.filter(x=>x.parent===parent).map(x=>'<details data-tree="'+x.id+'" '+(x.id===a?.id||openTree.has(x.id)?'open':'')+'><summary>'+link(x.name,assetRoute(f,x),x.id===a?.id?'selected':'')+'</summary>'+x.points.map(y=>link(y.name,assetRoute(f,x,'point',y.id),y.id===p?.id?'selected':'')).join('')+'</details>').join('');
+      return '<details data-tree="'+esc(x.id)+'" '+(open?'open':'')+'><summary>'+treeLink(x.name,routeFor(f,'equipment','folder',x.id),'folder',!a&&folder===x.id)+'</summary>'+branch(x.id)+'</details>';
+    }).join('')+assets.filter(x=>x.parent===parent).map(x=>'<details data-tree="'+esc(x.id)+'" '+(x.id===a?.id||openTree.has(x.id)?'open':'')+'><summary>'+treeLink(x.name,assetRoute(f,x),'equipment',x.id===a?.id&&!p)+'</summary>'+x.points.map(y=>treeLink(y.name,assetRoute(f,x,'point',y.id),'point',y.id===p?.id)).join('')+'</details>').join('');
   }
-  return '<aside class="panel tree" aria-label="Дерево оборудования">'+link('Оборудование',routeFor(f,'equipment'))+branch('')+'</aside>';
+  return '<aside class="tree equipment-tree" aria-label="Дерево оборудования"><h2>Структура</h2>'+treeLink('Оборудование',routeFor(f,'equipment'),'equipment',!folder&&!a)+branch('')+'</aside>';
 }
-function assetRows(f,assets) {
-  return assets.map(a=>cells(link(a.name,assetRoute(f,a))+'<small class="sub">'+esc(pathLabel(f,a))+'</small>',esc(a.type||'—'),a.points.length,badge(assetState(f,a)),esc(a.points.find(p=>pointState(f,p)===assetState(f,a))?.name||'—'),f.role>=1?context([link('Редактировать',assetRoute(f,a,'settings','passport')),link('Переместить',assetRoute(f,a,'settings','move')),link('Удалить',assetRoute(f,a,'settings','delete'))]):'')).join('');
+function statePill(state){return '<span class="state-pill state-'+state+'">'+badge(state)+'</span>'}
+const cardMeta=(icon,label,title='')=>'<span class="card-meta-item" title="'+esc(title)+'">'+uiIcon(icon)+'<span>'+esc(label)+'</span></span>';
+function relativeMeasurement(ms){
+  if(!Number.isFinite(ms))return 'Нет измерения';
+  const minutes=Math.max(0,Math.floor((Date.now()-ms)/60000));
+  return minutes<1?'Менее минуты назад':minutes<60?minutes+' мин назад':minutes<1440?Math.floor(minutes/60)+' ч назад':Math.floor(minutes/1440)+' дн назад';
+}
+function assetMeasurement(f,a){
+  const state=assetState(f,a);
+  // The existing synthetic series is the only source for this demo. Missing/error
+  // aggregate states do not present an aggregate measurement as current.
+  if(['missing','error'].includes(state))return null;
+  const p=a.points.filter(p=>pointState(f,p)===state&&Number.isFinite(p.measured)&&p.measured<=Date.now()&&latestValues(f,p)).sort((x,y)=>y.measured-x.measured)[0];
+  if(!p)return null;
+  const value=latestValues(f,p)?.V?.[0];
+  if(!Number.isFinite(value))return null;
+  const end=p.measured,start=end-86400000;
+  const values=Array.from({length:49},(_,i)=>sample(p,'V',start+(end-start)*i/48)[0]);
+  if(!values.every(Number.isFinite))return {p,value};
+  const min=Math.min(...values),max=Math.max(...values),span=max-min||1;
+  const points=values.map((v,i)=>(i*120/48).toFixed(1)+','+(32-(v-min)/span*26).toFixed(1)).join(' ');
+  const delta=values[0]>0?(value/values[0]-1)*100:null;
+  return {p,value,points,delta};
+}
+function assetCard(f,a){
+  const state=assetState(f,a),m=assetMeasurement(f,a),route=assetRoute(f,a);
+  const location=foldersPath(f,a.parent).map(x=>x.name).join(' / ');
+  const subtitle=[a.type,location].filter(Boolean).join(' · ')||'—';
+  const graph=m?.points?'<svg viewBox="0 0 120 38" class="sparkline" role="img" aria-label="Синтетическая история виброскорости за 24 часа до последнего измерения"><polyline points="'+m.points+'" stroke="currentColor" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>':'<div class="sparkline-placeholder" aria-label="История недоступна"></div>';
+  const trend=Number.isFinite(m?.delta)?'<small class="card-trend">'+(m.delta>0?'+':'')+Math.round(m.delta)+'% за 24 ч</small>':'';
+  const latest=a.points.filter(p=>Number.isFinite(p.measured)).sort((x,y)=>y.measured-x.measured)[0];
+  return '<article class="panel equipment-card asset-card state-'+state+'"><div class="card-header"><span class="machine-badge">'+machineIcon(a.type||a.name)+'</span><div class="card-identity">'+link(a.name,route,'card-title')+'<small>'+esc(subtitle)+'</small></div>'+statePill(state)+'</div><div class="measurement-block"><div><small>Виброскорость, мм/с</small><strong class="measurement-value">'+(m?m.value.toFixed(1):'—')+'</strong><small class="measurement-note">'+(m?'Последнее известное · '+esc(m.p.name):'Достоверное значение недоступно')+'</small></div><div class="card-series">'+trend+graph+'</div></div><div class="card-meta">'+cardMeta('rpm','— об/мин','Измеренные обороты отсутствуют')+cardMeta('temp','— °C','Измеренная температура отсутствует')+cardMeta('point',a.points.length+' точек')+cardMeta('clock',relativeMeasurement(latest?.measured),latest?fmt(latest.measured):'')+'</div><div class="card-bottom"><small>Инв. № '+esc(a.serial||'—')+'</small>'+(f.role>=1?context([link('Редактировать',assetRoute(f,a,'settings','passport')),link('Переместить',assetRoute(f,a,'settings','move')),link('Удалить',assetRoute(f,a,'settings','delete'))]):'')+'</div></article>';
+}
+function folderCard(f,folder,x){
+  const children=visibleAssets(f).filter(a=>foldersPath(f,a.parent).some(p=>p.id===x.id));
+  const subfolders=scopedFolders(f).filter(y=>foldersPath(f,y.parent).some(p=>p.id===x.id));
+  const summary=Object.keys(statuses).map(k=>[k,children.filter(a=>assetState(f,a)===k).length]).filter(([,n])=>n);
+  return '<article class="panel equipment-card folder-card"><div class="card-header"><span class="machine-badge folder-badge">'+uiIcon('folder','machine-icon')+'</span><div class="card-identity">'+link(x.name,routeFor(f,'equipment','folder',x.id),'card-title')+'<small>Папка оборудования</small></div></div><div class="folder-summary measurement-block"><div><small>Вложенные объекты</small><strong class="measurement-value">'+(children.length+subfolders.length)+'</strong><small>'+children.length+' агрег. · '+subfolders.length+' пап.</small></div><div class="folder-states">'+(summary.length?summary.map(([k,n])=>'<span class="state-pill state-'+k+'">'+badge(k)+' <b>'+n+'</b></span>').join(''):'<small>Нет агрегатов</small>')+'</div></div><div class="card-bottom"><small>Открыть папку</small>'+(f.role>=1&&!f.scope?context([run('Редактировать',()=>editFolder(f,folder,x)),run('Переместить',()=>moveFolder(f,x)),run('Удалить',()=>deleteFolder(f,x))]):'')+'</div></article>';
 }
 function equipmentResults(f,folder) {
-  const q=equipmentSearch.trim().toLocaleLowerCase();
-  const filtering=q||equipmentFilter!=='all';
+  const q=equipmentSearch.trim().toLocaleLowerCase(),filtering=q||equipmentFilter!=='all';
   const assets=visibleAssets(f).filter(a=>{
-    if(!filtering) return a.parent===folder;
+    if(!filtering)return a.parent===folder;
     const state=assetState(f,a);
     return (pathLabel(f,a)+' '+a.type+' '+a.serial).toLocaleLowerCase().includes(q)&&(equipmentFilter==='all'||equipmentFilter===state||equipmentFilter==='problems'&&state!=='ok');
   });
   const folders=filtering?[]:scopedFolders(f).filter(x=>x.parent===folder);
-  return folders.length||assets.length?'<div class="equipment-grid">'+folders.map(x=>{
-    const children=visibleAssets(f).filter(a=>foldersPath(f,a.parent).some(p=>p.id===x.id));
-    const summary=Object.keys(statuses).map(k=>[k,children.filter(a=>assetState(f,a)===k).length]).filter(([,n])=>n).map(([k,n])=>badge(k)+' '+n).join(' · ');
-    return '<article class="panel equipment-card stack"><div class="row spread"><span class="card-icon" aria-hidden="true">▱</span>'+(f.role>=1&&!f.scope?context([run('Редактировать',()=>editFolder(f,folder,x)),run('Переместить',()=>moveFolder(f,x)),run('Удалить',()=>deleteFolder(f,x))]):'')+'</div>'+link(x.name,routeFor(f,'equipment','folder',x.id),'card-title')+'<small>'+children.length+' агрег. · '+f.folders.filter(y=>y.parent===x.id).length+' пап.</small><div class="card-summary">'+(summary||'Нет агрегатов')+'</div></article>';
-  }).join('')+assets.map(a=>{
-    const p=a.points.filter(p=>latestValues(f,p)).sort((x,y)=>y.measured-x.measured)[0];
-    const value=p?latestValues(f,p).V[0]:null;
-    return '<article class="panel equipment-card stack"><div class="row spread">'+badge(assetState(f,a))+(f.role>=1?context([link('Редактировать',assetRoute(f,a,'settings','passport')),link('Переместить',assetRoute(f,a,'settings','move')),link('Удалить',assetRoute(f,a,'settings','delete'))],'⚙'):'')+'</div>'+link(a.name,assetRoute(f,a),'card-title')+'<small>'+esc([a.type,foldersPath(f,a.parent).map(x=>x.name).join(' / ')].filter(Boolean).join(' · ')||'—')+'</small><strong>'+ (value===null?'—':value+' мм/с')+'</strong><small>Точек: '+a.points.length+' · Инв. № '+esc(a.serial||'—')+'</small><small>Измерение: '+(p?fmt(p.measured):'—')+'</small></article>';
-  }).join('')+'</div>':empty('Агрегаты по выбранным условиям отсутствуют.');
+  return folders.length||assets.length?'<div class="equipment-grid">'+folders.map(x=>folderCard(f,folder,x)).join('')+assets.map(a=>assetCard(f,a)).join('')+'</div>':empty('Агрегаты по выбранным условиям отсутствуют.');
+}
+function equipmentContext(f,folder,a,p){
+  const selectedFolder=f.folders.find(x=>x.id===folder);
+  const assets=a?[a]:visibleAssets(f).filter(x=>!folder||foldersPath(f,x.parent).some(y=>y.id===folder));
+  const ids=new Set(assets.map(x=>x.id));
+  const issues=assets.filter(x=>assetState(f,x)!=='ok').slice(0,4);
+  const events=newest(scopedEvents(f).filter(e=>ids.has(e.aid)&&(!p||e.pid===p.id))).slice(0,3);
+  const title=p?.name||a?.name||selectedFolder?.name||f.name;
+  return '<aside class="equipment-context stack" aria-label="Контекстная панель"><div class="row spread"><h2>Сведения</h2><small>Экспериментально</small></div><section class="panel stack"><strong>'+esc(title)+'</strong>'+(p?badge(pointState(f,p)):a?badge(assetState(f,a)):'<small>'+assets.length+' агрегатов в области</small>')+(p?link('К агрегату',assetRoute(f,a)):a?link('К агрегату',assetRoute(f,a)):'')+'</section><section class="panel stack"><h2>Требуют внимания</h2>'+(issues.length?issues.map(x=>'<div class="context-item">'+link(x.name,assetRoute(f,x))+badge(assetState(f,x))+'</div>').join(''):'<small>Нет проблем в выбранной области</small>')+'</section><section class="panel stack"><h2>Последние события</h2>'+(events.length?events.map(e=>'<div class="context-item">'+link(statuses[e.state][1],routeFor(f,'events',e.id))+'<small>'+fmt(e.time)+'</small></div>').join(''):'<small>Нет событий</small>')+link('Журнал событий',routeFor(f,'events'))+'</section></aside>';
 }
 function equipment(f,tail) {
   const [kind,id,view,detail,tab]=tail;
@@ -56,9 +93,10 @@ function equipment(f,tail) {
   const p=view==='point'?a?.points.find(x=>x.id===detail):null;
   const folder=a?.parent??(kind==='folder'?id:'');
   if(kind==='asset'&&!a||view==='point'&&!p||kind==='folder'&&!scopedFolders(f).some(x=>x.id===id)) return empty('Объект недоступен.')+link('К оборудованию',routeFor(f,'equipment'));
-  const mode=equipmentMode();
-  const body=a?(view==='settings'?empty('Настройки недоступны для выбранной демо-роли.'):p?pointPage(f,a,p,tab):assetOverview(f,a)):'<div class="toolbar"><input id="equipment-search" type="search" placeholder="Поиск агрегата" aria-label="Поиск агрегата" value="'+esc(equipmentSearch)+'">'+select('Состояние','equipment-filter',[['all','Все'],['problems','Активные проблемы'],...Object.entries(statuses).map(([k,[,n]])=>[k,n])],equipmentFilter)+(f.role>=1&&!f.scope?context([run('Создать папку',()=>editFolder(f,folder)),run('Создать агрегат',()=>editAsset(f,folder))],'＋ Добавить'):'')+'</div><div id="equipment-results" class="stack">'+equipmentResults(f,folder)+'</div>';
-  return '<div class="stack"><div class="row spread">'+crumbs(f,folder,a,p)+'</div><div class="equipment-layout '+(mode==='tree'?'with-tree':'')+'">'+(mode==='tree'?tree(f,folder,a,p):'')+'<div class="stack equipment-body">'+body+'</div></div></div>';
+  const mode=equipmentMode(),showContext=pref('wm-equipment-context','closed')==='open';
+  const tools=a?'':'<div class="toolbar equipment-toolbar"><label class="search-field">'+uiIcon('search')+'<input id="equipment-search" type="search" placeholder="Поиск оборудования" aria-label="Поиск агрегата" value="'+esc(equipmentSearch)+'"></label>'+select('Состояние','equipment-filter',[['all','Все'],['problems','Активные проблемы'],...Object.entries(statuses).map(([k,[,n]])=>[k,n])],equipmentFilter)+(f.role>=1&&!f.scope?context([run('Создать папку',()=>editFolder(f,folder)),run('Создать агрегат',()=>editAsset(f,folder))],'＋ Добавить'):'')+'</div>';
+  const body=a?(view==='settings'?empty('Настройки недоступны для выбранной демо-роли.'):p?pointPage(f,a,p,tab):assetOverview(f,a)):'<div id="equipment-results" class="stack">'+equipmentResults(f,folder)+'</div>';
+  return '<div class="stack equipment-page"><div class="row spread equipment-top">'+crumbs(f,folder,a,p)+run(showContext?'Скрыть сведения':'Сведения',()=>{put('wm-equipment-context',showContext?'closed':'open');render()},'context-toggle '+(showContext?'active':''))+'</div>'+tools+'<div class="equipment-layout '+(mode==='tree'?'with-tree ':'')+(showContext?'with-context':'')+'">'+(mode==='tree'?tree(f,folder,a,p):'')+'<div class="stack equipment-body">'+body+'</div>'+(showContext?equipmentContext(f,folder,a,p):'')+'</div></div>';
 }
 function editFolder(f,parent,folder) {
   dialog(folder?'Редактировать папку':'Создать папку',field('Название','name',folder?.name,'required maxlength="80"'),v=>save(()=>firmChange(f,next=>{

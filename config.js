@@ -6,7 +6,7 @@ const accountTabs=[['profile','Личные данные'],['preferences','Ин�
 const roleChoices=roles.map((n,i)=>[i,n]);
 const hasCoordinates=f=>Number.isFinite(f.lat)&&Number.isFinite(f.lon)&&Math.abs(f.lat)<=90&&Math.abs(f.lon)<=180;
 const safeLogo=logo=>typeof logo==='string'&&/^data:image\/(?:png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(logo);
-const firmLogo=f=>safeLogo(f.logo)?'<img class="logo firm-logo" src="'+esc(f.logo)+'" alt="">':'<span class="logo" aria-hidden="true">◈</span>';
+const firmLogo=f=>safeLogo(f.logo)?'<img class="logo firm-logo" src="'+esc(f.logo)+'" alt="">':'<span class="logo" aria-hidden="true">'+uiIcon('equipment')+'</span>';
 function equipmentMode(){
   const mode=data.preferences.equipment;
   return ['folders','tree'].includes(mode)?mode:matchMedia('(max-width:700px)').matches?'folders':'tree';
