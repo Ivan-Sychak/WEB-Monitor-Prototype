@@ -11,7 +11,7 @@ function dispatchRing(f,stats,attention) {
   });
   const pie=segments.length?' style="--dispatch-ring:conic-gradient('+segments.join(',')+')"':'';
   const arc=attention?'<svg viewBox="0 0 220 220" aria-hidden="true"><circle cx="110" cy="110" r="106" pathLength="100" fill="none" stroke="currentColor" stroke-width="5" stroke-dasharray="'+(attention/stats.total*100)+' 100" transform="rotate('+(stats.ok/stats.total*360-90)+' 110 110)"/></svg>':'';
-  return '<div class="dispatch-ring"'+pie+'>'+arc+'<a class="dispatch-ring-center" href="#'+routeFor(f,'equipment')+'" aria-label="Все агрегаты: '+stats.total+' агрегатов"><strong>'+stats.total+'</strong><small>агрегатов</small></a></div>';
+  return '<div class="dispatch-ring"'+pie+'>'+arc+'<a class="dispatch-ring-center" href="#'+routeFor(f,'equipment','filter','all')+'" aria-label="Все агрегаты: '+stats.total+' агрегатов"><strong>'+stats.total+'</strong><small>агрегатов</small></a></div>';
 }
 function dispatchStates(f,stats) {
   return '<div class="dispatch-states"><h2>Оборудование</h2><div>'+dashboardStates.map(state=>{

@@ -88,9 +88,17 @@ function render() {
     activeRoute=entryRoute();
     history.replaceState(null,'','#'+activeRoute);
   }
-  const [page,id,part,...tail]=activeRoute.split('/');
+  const [page,id,part,...path]=activeRoute.split('/');
   const f=accessibleFirms().find(f=>f.id===id);
   const section=sections.some(s=>s[0]===part)?part:'home';
+  let tail=path;
+  if(page==='workspace'&&f&&section==='equipment'&&activeRoute!==previousRoute) {
+    tail=prepareEquipmentRoute(f,path);
+    if(tail!==path) {
+      activeRoute=routeFor(f,section,...tail);
+      history.replaceState(null,'','#'+activeRoute);
+    }
+  }
   const configTarget=configTargetFor(page,f,section,tail,id);
   const content=configTarget?configPage(configTarget):page==='workspace'?(f?workspace(f,section,tail,previousRoute):'<div class="shell stack">'+empty('Предприятие недоступно')+link('К доступному рабочему пространству',entryRoute())+'</div>'):page==='enterprises'?companyList():login();
   app.innerHTML=content+'<p id="feedback" role="status" aria-live="polite">'+esc(notice)+'</p>'+(configTarget||page==='workspace'?'':'<footer class="app-footer">WEB Monitor · v'+VERSION+' · Демонстрационные данные</footer>')+'<dialog id="modal"></dialog>';

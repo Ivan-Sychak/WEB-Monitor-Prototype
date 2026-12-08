@@ -382,10 +382,10 @@ body{font-size:14px}
 .address-display,.address-search{display:flex;align-items:center;gap:8px;min-width:0;width:100%;height:100%}
 .address-trail{display:flex;align-items:center;gap:6px;flex:1;min-width:0}
 .address-trail>svg{width:17px;height:17px;flex:none}
-.workspace-tools .address-trail [name=equipment-view]{width:100%;max-width:none;min-height:32px;height:32px;padding:3px 4px;border:0;background:transparent;color:var(--text);cursor:pointer}
-.address-trail [name=equipment-view] option{background:var(--field)}
 .address-trail .address-chevron{width:12px;height:12px}
-.address-trail>a{color:var(--text);text-decoration:none;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.address-trail>a{flex:none;color:var(--text);text-decoration:none;white-space:nowrap}
+.address-current{color:var(--text);font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.address-trail .address-chevron{flex:none}
 .address-trail>a:hover,.workspace-address button:hover{color:var(--accent)}
 .workspace-address button{min-width:30px;min-height:28px;height:32px;padding:4px;color:var(--accent);background:none;border-color:transparent}
 .address-overflow{position:relative;flex:none}
@@ -475,10 +475,27 @@ body{font-size:14px}
 .address-middle a:hover{color:var(--accent)}
 .address-trail[data-long-path] .address-middle{display:none}
 .address-trail[data-long-path] .address-overflow,.address-trail[data-long-path] .address-overflow+.address-chevron{display:block}
-@container workspace-address (max-width:420px){
+@container workspace-address (max-width:440px){
+  .address-trail[data-path-depth="4"] .address-middle{display:none}
+  .address-trail[data-path-depth="4"] .address-overflow,.address-trail[data-path-depth="4"] .address-overflow+.address-chevron{display:block}
+}
+@container workspace-address (max-width:275px){
   .address-trail .address-middle{display:none}
   .address-trail .address-overflow,.address-trail .address-overflow+.address-chevron{display:block}
 }
+.workspace-tools:has(.workspace-address){flex-wrap:nowrap}
+.workspace-tools .workspace-address{flex:1 1 0;gap:4px}
+.workspace-address>.context{flex:none}
+.workspace-address .equipment-filter-toggle{display:grid;place-items:center;width:32px;height:32px;padding:0;border-radius:6px;color:var(--muted)}
+.workspace-address .equipment-filter-toggle:is(:hover,.is-active),.workspace-address>.context[open] .equipment-filter-toggle{color:var(--accent);background:var(--soft)}
+.workspace-address .equipment-filter-toggle .ui-icon{width:17px;height:17px}
+.workspace-address .context-popover[popover]{width:min(230px,calc(100vw - 16px));padding:6px;gap:0}
+.equipment-filter-group{display:grid;gap:2px;padding:4px}
+.equipment-filter-group+.equipment-filter-group{border-top:1px solid var(--line)}
+.equipment-filter-group small{padding:3px 7px}
+.workspace-address .equipment-filter-group button{justify-content:space-between;height:auto;min-height:32px;padding:5px 7px;color:var(--text)}
+.workspace-address .equipment-filter-group button[aria-pressed="true"]{background:var(--soft);color:var(--accent)}
+.equipment-filter-group .ui-icon{width:15px;height:15px}
 
 /* The equipment catalogue uses separate groups for navigation and measurements. */
 .catalog-group{display:grid;gap:9px;min-width:0}
