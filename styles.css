@@ -479,7 +479,12 @@ body{font-size:14px}
   .address-trail[data-path-depth="4"] .address-middle{display:none}
   .address-trail[data-path-depth="4"] .address-overflow,.address-trail[data-path-depth="4"] .address-overflow+.address-chevron{display:block}
 }
-@container workspace-address (max-width:275px){
+@container workspace-address (max-width:360px){
+  .address-trail{font-size:13px;gap:4px}
+  .address-trail>svg:first-child{display:none}
+  .address-trail .address-chevron{width:10px}
+}
+@container workspace-address (max-width:330px){
   .address-trail .address-middle{display:none}
   .address-trail .address-overflow,.address-trail .address-overflow+.address-chevron{display:block}
 }
