@@ -509,7 +509,7 @@ body{font-size:14px}
 #company-filter-condition button{min-height:28px;padding:3px 8px;border-color:var(--accent);background:var(--soft);color:var(--accent);font-size:12px}
 #company-filter-condition button .ui-icon{width:13px;height:13px}
 .company-table table{min-width:calc(215px + var(--company-column-count,6) * 110px);width:100%;table-layout:fixed}
-.company-table th:first-child{width:clamp(200px,30%,375px)}
+.company-table th:first-child{width:26%}
 .company-table th{padding:0}
 .company-table th:first-child{padding:0}
 .company-table th button{width:100%;min-height:42px;gap:4px;background:none;border:0;border-radius:0;color:inherit;padding:6px;font-size:12px;white-space:nowrap}
@@ -668,7 +668,7 @@ dialog.company-map-dialog{width:100vw;height:100dvh;max-width:none;max-height:no
 .company-map-enter{width:100%;min-height:34px;padding:5px 8px}
 @media(max-width:880px){
  .company-table table{min-width:calc(146px + var(--company-column-count,6) * 42px)}
- .company-table th:first-child{width:clamp(146px,40%,250px)}
+ .company-table th:first-child{width:146px}
  .company-table th:not(:first-child) button{padding:5px 2px;min-height:36px;gap:1px}
  .company-table th:not(:first-child) .company-column-label{display:none}
  .company-table th button .company-column-icon{display:inline-flex}
