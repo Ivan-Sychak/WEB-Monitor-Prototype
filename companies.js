@@ -1,5 +1,9 @@
 'use strict';
-const companyCols=[['total','Агрегаты',''],['points','Точки',''],['ok','Норма','ok'],['warn','Предупреждения','warn'],['alarm','Аварии','danger'],['unread','Новые события','accent']];
+const companyCols=[
+  ['total','Агрегаты','','equipment'],['points','Точки','','point'],
+  ['ok','Норма','ok','ok'],['warn','Предупреждения','warn','warn'],
+  ['alarm','Аварии','danger','alarm'],['unread','Новые события','accent','events']
+];
 const companyConditions={
   all:'Все предприятия',
   attention:'С предупреждениями или авариями',
@@ -7,6 +11,7 @@ const companyConditions={
   unread:'С непросмотренными событиями'
 };
 let companySearch='',companyFilter='all',companyMapOpen=false;
+let selectedCompanyId='',mapCompanyId='',companyMapController;
 let companySort={column:'name',direction:'ascending'};
 function entryRoute() {
   const firms=accessibleFirms();
@@ -16,18 +21,20 @@ function companyColumns() {
   const keys=data.preferences.companyColumns?.[currentAccountId];
   return Array.isArray(keys)?companyCols.filter(([key])=>keys.includes(key)):companyCols;
 }
+function companyFilterControl(group='company-filter') {
+  const items=Object.entries(companyConditions).map(([value,label])=>'<label class="company-menu-choice"><input type="radio" data-company-filter name="'+group+'" value="'+value+'" '+(value===companyFilter?'checked':'')+'><span>'+label+'</span></label>');
+  return context(items,'Фильтр предприятий','filter','company-tool company-filter-toggle');
+}
 function companyList() {
   const top='<header class="top"><div class="brand">WEB Monitor</div>'+account()+'</header>';
   if(!accessibleFirms().length)return '<div class="shell stack">'+top+'<h1>Предприятия</h1>'+empty('У аккаунта нет доступных предприятий.')+'</div>';
-  const filterItems=Object.entries(companyConditions).map(([value,label])=>'<label class="company-menu-choice"><input type="radio" name="company-filter" value="'+value+'" '+(value===companyFilter?'checked':'')+'><span>'+label+'</span></label>');
   const selected=new Set(companyColumns().map(([key])=>key));
   if(companySort.column!=='name'&&!selected.has(companySort.column))companySort={column:'name',direction:'ascending'};
   const columnItems=companyCols.map(([key,label])=>'<label class="company-menu-choice"><input type="checkbox" name="company-column" value="'+key+'" '+(selected.has(key)?'checked':'')+'><span>'+label+'</span></label>');
-  const filter=context(filterItems,'Фильтр предприятий','filter','company-tool company-filter-toggle');
   const columns=context([...columnItems,'<button type="button" id="company-columns-reset">Стандартные колонки</button>'],'Настройка колонок','sliders','company-tool');
   const map='<button type="button" class="company-tool '+(companyMapOpen?'active':'')+'" id="company-map-toggle" title="Карта предприятий" aria-label="Карта предприятий" aria-controls="company-map" aria-expanded="'+companyMapOpen+'">'+uiIcon('globe')+'</button>';
   const register=currentAccountId===ownerAccountId?run('Зарегистрировать предприятие',registerFirm,'company-tool primary','firm-add'):'';
-  return '<div class="shell company-page">'+top+'<h1>Предприятия</h1><div class="company-toolbar">'+searchBox('company-search','Поиск предприятия','Название или адрес',companySearch)+filter+columns+map+register+'</div><div id="company-filter-condition"></div><div id="company-map" class="panel stack" hidden></div><div id="company-list"></div></div>';
+  return '<main class="shell company-page">'+top+'<h1 class="visually-hidden">Предприятия</h1><div class="company-toolbar">'+searchBox('company-search','Поиск предприятия','Название или адрес',companySearch)+companyFilterControl()+columns+map+register+'</div><div id="company-filter-condition"></div><div id="company-map-slot">'+companyMapMarkup()+'</div><div id="company-list"></div><dialog class="company-map-dialog" aria-label="Карта предприятий"></dialog><div id="company-row-menu" class="menu" popover="auto" role="menu" aria-label="Действия с предприятием"></div><p id="company-selection-status" class="visually-hidden" aria-live="polite"></p></main>';
 }
 function registerFirm() {
   if(currentAccountId!==ownerAccountId)return;
@@ -38,6 +45,7 @@ function registerFirm() {
     companySearch='';render();
   });
 }
+
 
 function filteredCompanies(firms) {
   const query=companySearch.trim().toLocaleLowerCase();
@@ -53,65 +61,86 @@ function filteredCompanies(firms) {
     return (companySort.direction==='ascending'?difference:-difference)||a.name.localeCompare(b.name);
   });
 }
-function drawCompanyMap(rows) {
-  const map=document.querySelector('#company-map');
-  map.hidden=!companyMapOpen;
-  if(!companyMapOpen){map.innerHTML='';return}
-  if(!map.querySelector('.demo-map')){
-    map.innerHTML='<div class="row spread"><div><h2>Карта предприятий</h2><small>Демонстрационная схема · координаты условные</small></div><button type="button" id="company-map-full">'+uiIcon('maximize')+'<span>На весь экран</span></button></div><div class="demo-map"></div>';
-    map.querySelector('#company-map-full').onclick=async()=>{
-      try {
-        if(document.fullscreenElement===map) await document.exitFullscreen();
-        else await map.requestFullscreen();
-      } catch {report('Полноэкранный режим недоступен в этом браузере.')}
-    };
-    map.onfullscreenchange=()=>{
-      const label=map.querySelector('#company-map-full span');
-      if(label)label.textContent=document.fullscreenElement===map?'Выйти из полноэкранного режима':'На весь экран';
-    };
-  }
-  map.querySelector('.demo-map').innerHTML=rows.filter(hasCoordinates).map(f=>'<a class="map-pin" href="#'+routeFor(f)+'" title="'+esc(f.name)+'" aria-label="'+esc(f.name)+'" style="left:'+(3+(f.lon+180)/360*94)+'%;top:'+(5+(90-f.lat)/180*90)+'%">'+firmLogo(f)+'</a>').join('');
+function companySelection(firms) {
+  const matching=filteredCompanies(firms);
+  if(!matching.some(f=>f.id===mapCompanyId))mapCompanyId='';
+  if(!matching.some(f=>f.id===selectedCompanyId))selectedCompanyId='';
+  return mapCompanyId?matching.filter(f=>f.id===mapCompanyId):matching;
+}
+function companyTableHeader(key,label,icon='',tone='',summary='') {
+  const sort=companySort.column===key?companySort.direction:'none';
+  const arrow=sort==='none'?'':uiIcon(sort==='ascending'?'arrow-up':'arrow-down','company-sort-arrow');
+  const title=icon?'<span class="company-column-icon '+tone+'">'+uiIcon(icon)+'</span>':'';
+  return '<th scope="col" aria-sort="'+sort+'"><button type="button" data-company-sort="'+key+'" aria-label="'+esc(label+(summary?' · '+summary:''))+'" title="'+esc(label)+'">'+title+'<span class="company-column-label">'+esc(label)+'</span>'+arrow+(summary?'<small>'+summary+'</small>':'')+'</button></th>';
+}
+function updateCompanySelection(rows) {
+  const selected=rows.find(f=>f.id===selectedCompanyId);
+  document.querySelectorAll('[data-company-id]').forEach(row=>row.classList.toggle('company-selected',row.dataset.companyId===selectedCompanyId));
+  document.querySelector('#company-selection-status').textContent=selected?'Выбрано предприятие: '+selected.name:'';
+  companyMapController?.update(rows,selected,companyMapOpen);
 }
 function drawCompanies() {
-  const firms=accessibleFirms(),cols=companyColumns(),rows=filteredCompanies(firms);
-  const numbers=f=>cols.map(([k,,c])=>'<span class="'+(f[k]?c:'dim')+'">'+(f[k]||'—')+'</span>');
+  const firms=accessibleFirms(),cols=companyColumns(),rows=companySelection(firms);
+  const numbers=f=>cols.map(([k,,tone])=>'<span class="'+(f[k]?tone:'dim')+'">'+(f[k]||'—')+'</span>');
   const total=Object.fromEntries(cols.map(([k])=>[k,rows.reduce((n,f)=>n+f[k],0)]));
-  const header=(key,label,sub='')=>{
-    const sort=companySort.column===key?companySort.direction:'none';
-    const arrow=sort==='none'?'':uiIcon(sort==='ascending'?'arrow-up':'arrow-down');
-    return '<th scope="col" aria-sort="'+sort+'"><button type="button" data-company-sort="'+key+'">'+esc(label)+arrow+(sub?'<small>'+sub+'</small>':'')+'</button></th>';
-  };
-  const companyRows=rows.map(f=>'<tr data-company-route="'+routeFor(f)+'">'+cells('<div class="company-cell">'+firmLogo(f)+'<div>'+link(f.name,routeFor(f),'enterprise')+'<small>'+esc(f.address)+'</small></div></div>',...numbers(f)).slice(4)).join('');
+  const companyRows=rows.map(f=>{
+    const identity='<a class="company-identity" href="#'+routeFor(f)+'">'+firmLogo(f)+'<span><strong>'+esc(f.name)+'</strong>'+(f.address?'<small>'+esc(f.address)+'</small>':'')+'</span></a>';
+    return '<tr data-company-id="'+esc(f.id)+'">'+cells(identity,...numbers(f)).slice(4);
+  }).join('');
   const list=document.querySelector('#company-list');
-  list.innerHTML='<div class="tablewrap company-table" style="--company-column-count:'+cols.length+'"><table><thead><tr>'+header('name','Предприятие',rows.length+' из '+firms.length)+cols.map(([key,label])=>header(key,label)).join('')+'</tr></thead><tbody><tr class="total">'+cells('Всего',...numbers(total)).slice(4)+companyRows+(!rows.length?'<tr><td colspan="'+(cols.length+1)+'">Нет предприятий по выбранным условиям</td></tr>':'')+'</tbody></table></div>';
-  const filterIcon=document.querySelector('.company-filter-toggle');
-  filterIcon.classList.toggle('active',companyFilter!=='all');
-  const condition=document.querySelector('#company-filter-condition');
-  condition.innerHTML=companyFilter==='all'?'':'<button type="button" id="company-filter-reset" aria-label="Сбросить фильтр предприятий">'+esc(companyConditions[companyFilter])+uiIcon('close')+'</button>';
-  if(condition.firstElementChild)condition.firstElementChild.onclick=()=>{
-    companyFilter='all';
-    document.querySelector('[name=company-filter][value=all]').checked=true;
-    drawCompanies();
-    filterIcon.focus();
-  };
-  drawCompanyMap(rows);
+  const scrollLeft=list.querySelector('.tablewrap')?.scrollLeft||0;
+  const first=companyTableHeader('name','Предприятие','','',rows.length+' из '+firms.length);
+  const headers=cols.map(([key,label,tone,icon])=>companyTableHeader(key,label,icon,tone)).join('');
+  list.innerHTML='<div class="tablewrap company-table" style="--company-column-count:'+cols.length+'"><table><thead><tr>'+first+headers+'</tr></thead><tbody><tr class="total">'+cells('Всего',...numbers(total)).slice(4)+companyRows+(!rows.length?'<tr><td colspan="'+(cols.length+1)+'">Нет предприятий по выбранным условиям</td></tr>':'')+'</tbody></table></div>';
+  list.querySelector('.tablewrap').scrollLeft=scrollLeft;
+  document.querySelectorAll('.company-filter-toggle').forEach(el=>el.classList.toggle('active',companyFilter!=='all'));
+  document.querySelectorAll('[data-company-filter]').forEach(el=>{el.checked=el.value===companyFilter});
+  document.querySelectorAll('#company-search,#map-company-search').forEach(input=>{if(input.value!==companySearch)input.value=companySearch});
+  const resetLabel=[companySearch.trim()&&'Поиск',companyFilter!=='all'&&companyConditions[companyFilter]].filter(Boolean).join(' · ');
+  document.querySelector('#company-filter-condition').innerHTML=!companyMapOpen&&resetLabel?'<button type="button" data-company-clear title="Сбросить поиск и фильтр" aria-label="Сбросить поиск и фильтр">'+esc(resetLabel)+uiIcon('close')+'</button>':'';
+  const mapReset=document.querySelector('#company-map-reset');
+  mapReset.hidden=!resetLabel;
+  mapReset.title=resetLabel?'Сбросить: '+resetLabel:'Сбросить поиск и фильтр';
+  updateCompanySelection(rows);
 }
 function bindCompanies() {
   const list=document.querySelector('#company-list');
   if(!list)return;
-  const search=document.querySelector('#company-search'),map=document.querySelector('#company-map-toggle');
-  search.oninput=()=>{companySearch=search.value;drawCompanies()};
-  map.onclick=()=>{
-    companyMapOpen=!companyMapOpen;
-    map.setAttribute('aria-expanded',String(companyMapOpen));
-    map.classList.toggle('active',companyMapOpen);
+  const mapToggle=document.querySelector('#company-map-toggle');
+  const menu=document.querySelector('#company-row-menu');
+  const toggleMap=open=>{
+    companyMapOpen=open;
+    if(!open)mapCompanyId='';
+    mapToggle.setAttribute('aria-expanded',String(open));
+    mapToggle.classList.toggle('active',open);
     drawCompanies();
   };
-  document.querySelectorAll('[name=company-filter]').forEach(input=>input.onchange=()=>{
-    companyFilter=input.value;
-    input.closest('details').open=false;
+  const selectPin=id=>{
+    if(id===mapCompanyId&&id===selectedCompanyId)return;
+    mapCompanyId=selectedCompanyId=id;
     drawCompanies();
-    document.querySelector('.company-filter-toggle').focus();
+  };
+  companyMapController=bindCompanyMap(selectPin);
+  document.querySelectorAll('#company-search,#map-company-search').forEach(input=>input.oninput=()=>{
+    companySearch=input.value;
+    mapCompanyId='';
+    drawCompanies();
+  });
+  document.querySelector('.company-page').addEventListener('click',event=>{
+    if(!event.target.closest('[data-company-clear]'))return;
+    companySearch='';companyFilter='all';mapCompanyId='';
+    drawCompanies();
+    const focus=document.querySelector('.company-map-dialog[open] #map-company-search')??document.querySelector('#company-search');
+    focus.focus({preventScroll:true});
+  });
+  mapToggle.onclick=()=>toggleMap(!companyMapOpen);
+  document.querySelectorAll('[data-company-filter]').forEach(input=>input.onchange=()=>{
+    companyFilter=input.value;
+    mapCompanyId='';
+    const details=input.closest('details');
+    details.open=false;
+    drawCompanies();
+    details.querySelector('summary').focus();
   });
   const choices=[...document.querySelectorAll('[name=company-column]')];
   function saveColumns() {
@@ -132,7 +161,24 @@ function bindCompanies() {
     choices.forEach(box=>{box.checked=true});
     saveColumns();
   };
+  function selectRow(id) {
+    selectedCompanyId=id;
+    updateCompanySelection(companySelection(accessibleFirms()));
+  }
+  let touchStart,draggedTable=false;
+  list.addEventListener('pointerdown',e=>{
+    draggedTable=false;
+    touchStart=e.pointerType==='touch'?e.clientX:undefined;
+  },{passive:true});
+  list.addEventListener('pointermove',e=>{
+    if(touchStart!==undefined&&Math.abs(e.clientX-touchStart)>9)draggedTable=true;
+  },{passive:true});
+  list.addEventListener('pointercancel',()=>{if(touchStart!==undefined)draggedTable=true});
   list.onclick=event=>{
+    if(draggedTable&&event.detail){
+      event.preventDefault();
+      return;
+    }
     const sort=event.target.closest('[data-company-sort]');
     if(sort) {
       const column=sort.dataset.companySort;
@@ -142,8 +188,62 @@ function bindCompanies() {
       list.querySelector('[data-company-sort="'+column+'"]').focus();
       return;
     }
-    const route=event.target.closest('[data-company-route]')?.dataset.companyRoute;
-    if(route&&!event.target.closest('a,button,input,select')&&!event.ctrlKey&&!event.metaKey&&!event.shiftKey&&!event.altKey)go(route);
+    const row=event.target.closest('[data-company-id]');
+    if(row&&!event.target.closest('a,button,input,select'))selectRow(row.dataset.companyId);
+  };
+  function openRowMenu(row,x,y) {
+    const firm=accessibleFirms().find(f=>f.id===row.dataset.companyId);
+    if(!firm)return;
+    selectRow(firm.id);
+    document.querySelectorAll('.company-page details[open]').forEach(d=>d.open=false);
+    menu.innerHTML='<a role="menuitem" href="#'+routeFor(firm)+'">'+uiIcon('enterprises')+'Перейти на предприятие</a>'+(hasCoordinates(firm)?'<button type="button" role="menuitem" data-show-on-map>'+uiIcon('globe')+'Показать на карте</button>':'');
+    menu.querySelector('[data-show-on-map]')?.addEventListener('click',()=>{
+      menu.hidePopover();
+      if(companyMapOpen)selectPin(firm.id);
+      else {
+        mapCompanyId=selectedCompanyId=firm.id;
+        toggleMap(true);
+      }
+      document.querySelector('#company-map').scrollIntoView({block:'nearest'});
+    });
+    if(!menu.matches(':popover-open'))menu.showPopover();
+    menu.style.left=Math.max(8,Math.min(x,innerWidth-menu.offsetWidth-8))+'px';
+    menu.style.top=Math.max(8,Math.min(y,innerHeight-menu.offsetHeight-8))+'px';
+    menu.querySelector('[role=menuitem]').focus({preventScroll:true});
+    menu.onkeydown=event=>{
+      const items=[...menu.querySelectorAll('[role=menuitem]')];
+      if(event.key==='Escape'){
+        event.preventDefault();event.stopPropagation();
+        menu.hidePopover();row.querySelector('a').focus({preventScroll:true});
+      }else if(['ArrowDown','ArrowUp','Home','End'].includes(event.key)){
+        event.preventDefault();
+        const i=items.indexOf(document.activeElement);
+        const index=event.key==='Home'?0:event.key==='End'?items.length-1:(i+items.length+(event.key==='ArrowDown'?1:-1))%items.length;
+        items[index].focus({preventScroll:true});
+      }
+    };
+  }
+  list.oncontextmenu=event=>{
+    const row=event.target.closest('[data-company-id]');
+    if(!row)return;
+    event.preventDefault();
+    openRowMenu(row,event.clientX,event.clientY);
+  };
+  list.onkeydown=event=>{
+    const row=event.target.closest('[data-company-id]');
+    if(!row)return;
+    if(event.key==='ContextMenu'||event.shiftKey&&event.key==='F10'){
+      event.preventDefault();
+      const rect=event.target.getBoundingClientRect();
+      openRowMenu(row,rect.left,rect.bottom);
+    }else if(event.key===' '){
+      event.preventDefault();
+      selectRow(row.dataset.companyId);
+    }
   };
   drawCompanies();
+}
+function releaseCompanyMap() {
+  companyMapController?.disconnect();
+  companyMapController=undefined;
 }

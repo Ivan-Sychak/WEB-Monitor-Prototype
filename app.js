@@ -78,6 +78,7 @@ function login() {
   return '<div class="login"><div class="login-inner"><div class="brand">WEB Monitor</div><p class="muted">Мониторинг оборудования</p><form class="panel stack" id="login"><h2>Вход в аккаунт</h2><p class="notice">Демонстрация. Используйте встроенный демо-аккаунт. Данные и отметки просмотра хранятся в этом браузере.</p>'+select('Демо-аккаунт','account',loginAccountIds.map(id=>[id,data.accounts.find(a=>a.id===id)?.firstName||id]),currentAccountId)+check('Запомнить меня','remember',false)+'<button class="primary">Войти в демо</button>'+run('G　Войти через Google (демо)',()=>report('Google OAuth в демонстрации отключён.'))+'</form></div></div>';
 }
 function render() {
+  releaseCompanyMap();
   stopCharts();
   stopCharts=()=>{};
   actions.clear();

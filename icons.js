@@ -9,6 +9,8 @@ const iconPaths={
   firm:'<path d="M3 21V8l6 4V8l6 4V4h5l1 17zM7 17h2m3 0h2m3 0h1"/>',
   enterprises:'<rect x="3" y="5" width="8" height="15" rx="1"/><path d="M11 9h8a2 2 0 0 1 2 2v9H3M7 9h.01M7 13h.01M7 17h.01M16 13h.01M16 17h.01"/>',
   close:'<path d="m6 6 12 12M18 6 6 18"/>',
+  minimize:'<path d="M3 9h6V3m12 6h-6V3M9 21v-6H3m12 6v-6h6"/>',
+  minus:'<path d="M5 12h14"/>',
   maximize:'<path d="M9 3H3v6m12-6h6v6M3 15v6h6m6 0h6v-6"/>',
   user:'<circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/>',
   folder:'<path d="M3 7V5h7l2 2h9v13H3z"/><path d="M3 10h18"/>',
