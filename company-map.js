@@ -34,8 +34,8 @@ function bindCompanyMap(onSelect) {
   const pins=root.querySelector('.company-map-pins');
   const info=root.querySelector('.company-map-info');
   const fullscreen=root.querySelector('#company-map-full');
-  let rows=[],markers=[],selected,transform={x:0,y:0,scale:1};
-  let fingerprint='',selectedId='',infoState='',fitScale=1;
+  let markers=[],selected,transform={x:0,y:0,scale:1};
+  let fingerprint='',infoState='',fitScale=1,lastWidth=0,lastHeight=0;
   const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
   function place() {
     const {width,height}=companyMapSize;
@@ -67,6 +67,8 @@ function bindCompanyMap(onSelect) {
   function fit(){
     const w=viewport.clientWidth,h=viewport.clientHeight;
     if(!w||!h)return;
+    lastWidth=w;
+    lastHeight=h;
     const {width,height}=companyMapSize;
     const points=markers.map(m=>m.point);
     let centerX=width/2,centerY=height/2;
@@ -77,8 +79,6 @@ function bindCompanyMap(onSelect) {
       centerX=(left+right)/2;centerY=(top+bottom)/2;
       if(right>left)fitScale=Math.min(fitScale,Math.max(30,w-74)/(right-left));
       if(bottom>top)fitScale=Math.min(fitScale,Math.max(30,h-108)/(bottom-top));
-      // Leave room for the enterprise card in the large desktop map.
-      if(dialog.open&&w>700&&selected)centerX+=Math.min(w*.09,95)/fitScale;
     }
     transform={x:w/2-centerX*fitScale,y:h/2-centerY*fitScale,scale:fitScale};
     place();
@@ -93,7 +93,7 @@ function bindCompanyMap(onSelect) {
     place();
   }
   function updateInfo() {
-    const firm=dialog.open?selected:null;
+    const firm=dialog.open&&selected&&hasCoordinates(selected)?selected:null;
     const nextKey=firm?JSON.stringify([firm.id,firm.name,firm.address,firm.total,firm.ok,firm.warn,firm.alarm]):'';
     if(nextKey===infoState)return;
     infoState=nextKey;
@@ -109,23 +109,29 @@ function bindCompanyMap(onSelect) {
     info.querySelector('a').addEventListener('click',()=>dialog.close());
   }
   function update(nextRows,selection,open) {
-    rows=nextRows;
     selected=selection;
+    const opening=open&&root.hidden;
     root.hidden=!open;
-    const nextId=selection?.id||'';
-    const actual=rows.filter(hasCoordinates);
+    const actual=nextRows.filter(hasCoordinates).sort((a,b)=>a.id.localeCompare(b.id));
     const key=JSON.stringify(actual.map(f=>[f.id,f.lat,f.lon,f.name]));
-    const previous=selectedId;
-    selectedId=nextId;
-    if(key!==fingerprint){
+    const changed=key!==fingerprint;
+    if(changed){
       fingerprint=key;
-      const sorted=[...actual].sort((a,b)=>a.id.localeCompare(b.id));
-      pins.innerHTML=sorted.map(f=>'<button type="button" class="company-map-pin" data-map-pin="'+esc(f.id)+'" title="'+esc(f.name)+'" aria-label="'+esc(f.name)+'">'+firmLogo(f)+'</button>').join('');
-      markers=sorted.map((f,i)=>({point:companyMapPoint(f),element:pins.children[i]}));
-      if(open)fit();
-    }else if(open&&(previous!==nextId)&&dialog.open)fit();
-    for(const {element} of markers)element.setAttribute('aria-pressed',String(element.dataset.mapPin===nextId));
+      pins.innerHTML=actual.map(f=>'<button type="button" class="company-map-pin" data-map-pin="'+esc(f.id)+'" title="'+esc(f.name)+'" aria-label="'+esc(f.name)+'">'+firmLogo(f)+'</button>').join('');
+      markers=actual.map((f,i)=>({point:companyMapPoint(f),element:pins.children[i]}));
+    }
+    if(open&&(changed||opening))fit();
+    for(const {element} of markers)element.setAttribute('aria-pressed',String(element.dataset.mapPin===selection?.id));
     updateInfo();
+  }
+
+  function focusFirm(id) {
+    const marker=markers.find(({element})=>element.dataset.mapPin===id);
+    if(!marker)return;
+    transform.x=viewport.clientWidth/2-marker.point.x*transform.scale;
+    transform.y=viewport.clientHeight/2-marker.point.y*transform.scale;
+    place();
+    marker.element.focus({preventScroll:true});
   }
 
   fullscreen.onclick=()=>{
@@ -214,7 +220,9 @@ function bindCompanyMap(onSelect) {
     const delta={ArrowLeft:[45,0],ArrowRight:[-45,0],ArrowUp:[0,45],ArrowDown:[0,-45]}[e.key];
     if(delta){e.preventDefault();transform.x+=delta[0];transform.y+=delta[1];place()}
   };
-  const observer=new ResizeObserver(fit);
+  const observer=new ResizeObserver(()=>{
+    if(viewport.clientWidth!==lastWidth||viewport.clientHeight!==lastHeight)fit();
+  });
   observer.observe(viewport);
-  return {update,disconnect:()=>observer.disconnect()};
+  return {update,focusFirm,disconnect:()=>observer.disconnect()};
 }

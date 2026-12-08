@@ -11,7 +11,7 @@ const companyConditions={
   unread:'С непросмотренными событиями'
 };
 let companySearch='',companyFilter='all',companyMapOpen=false;
-let selectedCompanyId='',mapCompanyId='',companyMapController;
+let selectedCompanyId='',companyMapController;
 let companySort={column:'name',direction:'ascending'};
 function entryRoute() {
   const firms=accessibleFirms();
@@ -61,12 +61,6 @@ function filteredCompanies(firms) {
     return (companySort.direction==='ascending'?difference:-difference)||a.name.localeCompare(b.name);
   });
 }
-function companySelection(firms) {
-  const matching=filteredCompanies(firms);
-  if(!matching.some(f=>f.id===mapCompanyId))mapCompanyId='';
-  if(!matching.some(f=>f.id===selectedCompanyId))selectedCompanyId='';
-  return mapCompanyId?matching.filter(f=>f.id===mapCompanyId):matching;
-}
 function companyTableHeader(key,label,icon='',tone='',summary='') {
   const sort=companySort.column===key?companySort.direction:'none';
   const arrow=sort==='none'?'':uiIcon(sort==='ascending'?'arrow-up':'arrow-down','company-sort-arrow');
@@ -75,12 +69,13 @@ function companyTableHeader(key,label,icon='',tone='',summary='') {
 }
 function updateCompanySelection(rows) {
   const selected=rows.find(f=>f.id===selectedCompanyId);
+  selectedCompanyId=selected?.id||'';
   document.querySelectorAll('[data-company-id]').forEach(row=>row.classList.toggle('company-selected',row.dataset.companyId===selectedCompanyId));
   document.querySelector('#company-selection-status').textContent=selected?'Выбрано предприятие: '+selected.name:'';
   companyMapController?.update(rows,selected,companyMapOpen);
 }
 function drawCompanies() {
-  const firms=accessibleFirms(),cols=companyColumns(),rows=companySelection(firms);
+  const firms=accessibleFirms(),cols=companyColumns(),rows=filteredCompanies(firms);
   const numbers=f=>cols.map(([k,,tone])=>'<span class="'+(f[k]?tone:'dim')+'">'+(f[k]||'—')+'</span>');
   const total=Object.fromEntries(cols.map(([k])=>[k,rows.reduce((n,f)=>n+f[k],0)]));
   const companyRows=rows.map(f=>{
@@ -110,25 +105,18 @@ function bindCompanies() {
   const menu=document.querySelector('#company-row-menu');
   const toggleMap=open=>{
     companyMapOpen=open;
-    if(!open)mapCompanyId='';
     mapToggle.setAttribute('aria-expanded',String(open));
     mapToggle.classList.toggle('active',open);
     drawCompanies();
   };
-  const selectPin=id=>{
-    if(id===mapCompanyId&&id===selectedCompanyId)return;
-    mapCompanyId=selectedCompanyId=id;
-    drawCompanies();
-  };
-  companyMapController=bindCompanyMap(selectPin);
+  companyMapController=bindCompanyMap(selectRow);
   document.querySelectorAll('#company-search,#map-company-search').forEach(input=>input.oninput=()=>{
     companySearch=input.value;
-    mapCompanyId='';
     drawCompanies();
   });
   document.querySelector('.company-page').addEventListener('click',event=>{
     if(!event.target.closest('[data-company-clear]'))return;
-    companySearch='';companyFilter='all';mapCompanyId='';
+    companySearch='';companyFilter='all';
     drawCompanies();
     const focus=document.querySelector('.company-map-dialog[open] #map-company-search')??document.querySelector('#company-search');
     focus.focus({preventScroll:true});
@@ -136,7 +124,6 @@ function bindCompanies() {
   mapToggle.onclick=()=>toggleMap(!companyMapOpen);
   document.querySelectorAll('[data-company-filter]').forEach(input=>input.onchange=()=>{
     companyFilter=input.value;
-    mapCompanyId='';
     const details=input.closest('details');
     details.open=false;
     drawCompanies();
@@ -162,8 +149,9 @@ function bindCompanies() {
     saveColumns();
   };
   function selectRow(id) {
+    if(selectedCompanyId===id)return;
     selectedCompanyId=id;
-    updateCompanySelection(companySelection(accessibleFirms()));
+    updateCompanySelection(filteredCompanies(accessibleFirms()));
   }
   let touchStart,draggedTable=false;
   list.addEventListener('pointerdown',e=>{
@@ -199,11 +187,8 @@ function bindCompanies() {
     menu.innerHTML='<a role="menuitem" href="#'+routeFor(firm)+'">'+uiIcon('enterprises')+'Перейти на предприятие</a>'+(hasCoordinates(firm)?'<button type="button" role="menuitem" data-show-on-map>'+uiIcon('globe')+'Показать на карте</button>':'');
     menu.querySelector('[data-show-on-map]')?.addEventListener('click',()=>{
       menu.hidePopover();
-      if(companyMapOpen)selectPin(firm.id);
-      else {
-        mapCompanyId=selectedCompanyId=firm.id;
-        toggleMap(true);
-      }
+      if(!companyMapOpen)toggleMap(true);
+      companyMapController.focusFirm(firm.id);
       document.querySelector('#company-map').scrollIntoView({block:'nearest'});
     });
     if(!menu.matches(':popover-open'))menu.showPopover();

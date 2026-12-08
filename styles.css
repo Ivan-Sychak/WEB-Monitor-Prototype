@@ -381,7 +381,9 @@ body{font-size:14px}
 .workspace-address{padding:0 4px 0 10px}
 .address-display,.address-search{display:flex;align-items:center;gap:8px;min-width:0;width:100%;height:100%}
 .address-trail{display:flex;align-items:center;gap:6px;flex:1;min-width:0}
-.address-trail>svg{width:17px;height:17px}
+.address-trail>svg{width:17px;height:17px;flex:none}
+.workspace-tools .address-trail [name=equipment-view]{width:100%;max-width:none;min-height:32px;height:32px;padding:3px 4px;border:0;background:transparent;color:var(--text);cursor:pointer}
+.address-trail [name=equipment-view] option{background:var(--field)}
 .address-trail .address-chevron{width:12px;height:12px}
 .address-trail>a{color:var(--text);text-decoration:none;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .address-trail>a:hover,.workspace-address button:hover{color:var(--accent)}
