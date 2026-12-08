@@ -21,7 +21,7 @@ function allowedTabs(s){
   return s.kind==='asset'?settingTabs.filter(([k])=>(k!=='measurement'||s.f.role>=2)&&(k!=='move'||!s.f.scope)):s.kind==='firm'?firmTabs:accountTabs;
 }
 function createConfig(target){
-  const session={...target,origin:configOrigin&&configOrigin!==activeRoute?configOrigin:target.fallback,forms:{},invalid:{},logo:target.f?.logo||'',memberships:structuredClone(target.f?.memberships||[]),accounts:structuredClone(data.accounts),focusOnce:target.focus,simRole:target.f?.role,simScope:target.f?.scope};
+  const session={...target,origin:configOrigin&&configOrigin!==activeRoute?configOrigin:target.fallback,forms:{},invalid:{},logo:target.f?.logo||'',memberships:structuredClone(target.f?.memberships||[]),accounts:structuredClone(data.accounts),focusOnce:target.focus,simRole:currentAccountId===ownerAccountId?target.f?.role:undefined,simScope:currentAccountId===ownerAccountId?target.f?.scope:undefined};
   if(target.kind==='asset'){
     draftPoints=structuredClone(target.a.points).map(p=>({...p,sid:assignment(target.f,p.id)?.sid||''}));
     if(target.focus==='add'){const point=newPoint();draftPoints.push(point);session.focus=point.id;session.focusOnce=point.id;dirty=true;}
@@ -50,7 +50,7 @@ function firmConfigBody(s){
     return '<p class="notice">Статичное изображение карты. Положение маркера условное, без географической привязки. Оставьте оба поля пустыми, чтобы скрыть предприятие с карты.</p>'+field('Адрес','address',f.address,'maxlength="160"')+'<div class="form-grid">'+field('Широта','lat',f.lat??'','type="number" min="-90" max="90" step="any"')+field('Долгота','lon',f.lon??'','type="number" min="-180" max="180" step="any"')+'</div><button type="button" id="coordinate-map" class="demo-map coordinate-map" aria-label="Установить условный маркер на схеме"><span id="coordinate-pin" class="map-pin" hidden>●</span></button><button type="button" id="clear-coordinates">Убрать маркер</button>';
   }
   const scopes=scopeChoices(f,s.simScope);
-  const demo='<section class="panel stack"><h2>Демонстрация прав</h2><p class="notice">Режим просмотра локального прототипа, не изменение полномочий аккаунта.</p>'+select('Демо-роль','simRole',roleChoices,s.simRole)+select('Демо-область','simScope',scopes,s.simScope)+'</section>';
+  const demo=currentAccountId!==ownerAccountId?'':'<section class="panel stack"><h2>Демонстрация прав</h2><p class="notice">Режим просмотра локального прототипа, не изменение полномочий аккаунта.</p>'+select('Демо-роль','simRole',roleChoices,s.simRole)+select('Демо-область','simScope',scopes,s.simScope)+'</section>';
   if(!admin)return demo+'<p class="notice">Управление связанными аккаунтами доступно администратору предприятия.</p>';
   return '<p class="notice">Личные данные принадлежат аккаунту. Здесь редактируются только должность, полномочия и область связи. Приглашения демонстрационные, письма не отправляются.</p>'+membershipsView(s,scopes)+'<div class="row invite-row">'+field('Email для приглашения','inviteEmail',s.inviteEmail||'','type="email" maxlength="160" placeholder="user@example.invalid"')+run('Пригласить',()=>inviteAccount(),'primary')+'</div>'+demo;
 }
@@ -71,7 +71,7 @@ function membershipsView(s,scopes){
   return table(headers,rows.map(x=>cells(...x.values)).join(''),'membership-table');
 }
 function accountConfigBody(s){
-  const a=s.accounts.find(a=>a.id==='demo-account');
+  const a=s.accounts.find(a=>a.id===currentAccountId);
   if(s.tab==='profile')return '<p class="notice">Личные данные демо-аккаунта. Используйте вымышленные сведения.</p>'+field('Имя','firstName',a.firstName,'required maxlength="80"')+field('Фамилия','lastName',a.lastName,'maxlength="80"')+field('Телефон','phone',a.phone,'type="tel" maxlength="40"')+field('Электронная почта','email',a.email,'type="email" maxlength="160"');
   if(s.tab==='preferences')return select('Тема','theme',[['light','Светлая'],['dark','Тёмная'],['system','Как в системе']],data.preferences.theme)+select('Язык','language',[['ru','Русский']],'ru');
   return '<p>Вход и доступ в прототипе работают в демонстрационном режиме. Реальная авторизация и восстановление пароля не подключены.</p>'+run('Сбросить демоданные',()=>confirmAction('Сбросить демоданные?','Локальные изменения во всех предприятиях будут заменены исходным набором.',()=>{const next=initialState();next.preferences=structuredClone(data.preferences);put(DATA_KEY,JSON.stringify(next));data=next;notice='Демоданные сброшены';finishConfig('enterprises')},'Сбросить'),'destructive');
@@ -83,7 +83,8 @@ function captureConfig(){
   s.invalid[s.tab]=!form.checkValidity();
   if(s.kind==='asset'&&s.tab==='points') {syncPointDraft(form);s.forms.points={};return}
   if(s.kind==='firm'&&s.tab==='access'){
-    s.simRole=Number(v.simRole);s.simScope=v.simScope;s.inviteEmail=v.inviteEmail||'';
+    if(currentAccountId===ownerAccountId){s.simRole=Number(v.simRole);s.simScope=v.simScope}
+    s.inviteEmail=v.inviteEmail||'';
     for(const m of s.memberships){
       const k=m.accountId;
       if(('pos-'+k) in v)m.position=v['pos-'+k];
@@ -219,8 +220,8 @@ function saveConfig(destination){
     }
     if(s.kind==='account'){
       commit(next=>{
-        const a=next.accounts.find(x=>x.id==='demo-account'),v=s.forms.profile;
-        if(v){failing='profile';if(!v.firstName.trim())throw new Error('Укажите имя.');const email=v.email.trim().toLowerCase();if(email&&next.accounts.some(x=>x.id!==a.id&&x.email?.toLowerCase()===email))throw new Error('Email уже связан с другим аккаунтом.');Object.assign(a,{firstName:v.firstName.trim(),lastName:v.lastName.trim(),phone:v.phone.trim(),email});next.profile=[a.firstName,a.lastName].filter(Boolean).join(' ')}
+        const a=next.accounts.find(x=>x.id===currentAccountId),v=s.forms.profile;
+        if(v){failing='profile';if(!v.firstName.trim())throw new Error('Укажите имя.');const email=v.email.trim().toLowerCase();if(email&&next.accounts.some(x=>x.id!==a.id&&x.email?.toLowerCase()===email))throw new Error('Email уже связан с другим аккаунтом.');Object.assign(a,{firstName:v.firstName.trim(),lastName:v.lastName.trim(),phone:v.phone.trim(),email});if(a.id===ownerAccountId)next.profile=[a.firstName,a.lastName].filter(Boolean).join(' ')}
         if(s.forms.preferences) next.preferences.theme=s.forms.preferences.theme;
       });
       theme();

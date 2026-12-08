@@ -138,14 +138,19 @@ function folderStateSummary(f,assets) {
 function folderStatusPills(summary) {
   return summary.map(([k,n])=>'<span class="state-pill state-'+k+'">'+badge(k)+' <b>'+n+'</b></span>').join('');
 }
-function folderCard(f,folder,x){
+function folderCard(f,folder,x) {
   const children=visibleAssets(f).filter(a=>foldersPath(f,a.parent).some(p=>p.id===x.id));
-  const subfolders=scopedFolders(f).filter(y=>foldersPath(f,y.parent).some(p=>p.id===x.id));
-  const summary=folderStateSummary(f,children);
-  return '<article class="panel equipment-card folder-card"><div class="card-header"><span class="machine-badge folder-badge">'+uiIcon(emblemIcon(x,'folder'),'machine-icon '+emblemClass(x))+'</span><div class="card-identity">'+link(x.name,routeFor(f,'equipment','folder',x.id),'card-title')+'<small>Папка оборудования</small></div></div><div class="folder-summary measurement-block"><div><small>Вложенные объекты</small><strong class="measurement-value">'+(children.length+subfolders.length)+'</strong><small>'+children.length+' агрег. · '+subfolders.length+' пап.</small></div><div class="folder-states">'+(summary.length?folderStatusPills(summary):'<small>Нет агрегатов</small>')+'</div></div><div class="card-bottom"><small>Открыть папку</small>'+(f.role>=1&&!f.scope?context([run('Редактировать',()=>editFolder(f,folder,x)),run('Переместить',()=>moveFolder(f,x)),run('Удалить',()=>deleteFolder(f,x))]):'')+'</div></article>';
+  const issues=folderStateSummary(f,children).filter(([state])=>state!=='ok');
+  const warning=issues.length?'<span class="folder-issue" title="'+esc(issues.map(([k,n])=>statuses[k][1]+' '+n).join(', '))+'">'+uiIcon(issues.some(([k])=>k==='alarm')?'alarm':'warn')+'<span aria-label="Требуют внимания">'+issues.reduce((total,[,n])=>total+n,0)+'</span></span>':'';
+  const actions=f.role>=1&&!f.scope?context([
+    run('Редактировать',()=>editFolder(f,folder,x)),
+    run('Переместить',()=>moveFolder(f,x)),
+    run('Удалить',()=>deleteFolder(f,x))
+  ]):'';
+  return '<article class="folder-tile"><a href="#'+routeFor(f,'equipment','folder',x.id)+'" class="folder-tile-link"><span class="machine-badge folder-badge">'+uiIcon(emblemIcon(x,'folder'),'machine-icon '+emblemClass(x))+'</span><span class="folder-tile-name"><strong>'+esc(x.name)+'</strong><small>Агрегаты · '+children.length+'</small></span>'+warning+'</a>'+actions+'</article>';
 }
 function equipmentResults(f,folder) {
-  const q=equipmentSearch.trim().toLocaleLowerCase(),filtering=q||equipmentFilter!=='all';
+  const q=equipmentSearch.trim().toLocaleLowerCase(),filtering=q||equipmentFilter!=='all'||activeRoute===routeFor(f,'equipment','filter','all');
   const assets=visibleAssets(f).filter(a=>{
     if(!filtering)return a.parent===folder;
     if(folder&&!foldersPath(f,a.parent).some(p=>p.id===folder))return false;
@@ -153,7 +158,9 @@ function equipmentResults(f,folder) {
     return (pathLabel(f,a)+' '+a.type+' '+a.serial).toLocaleLowerCase().includes(q)&&(equipmentFilter==='all'||equipmentFilter===state||equipmentFilter==='problems'&&state!=='ok');
   });
   const folders=filtering?[]:scopedFolders(f).filter(x=>x.parent===folder);
-  return folders.length||assets.length?'<div class="equipment-grid">'+folders.map(x=>folderCard(f,folder,x)).join('')+assets.map(a=>assetCard(f,a)).join('')+'</div>':empty('Агрегаты по выбранным условиям отсутствуют.');
+  const folderGroup=folders.length?'<section class="catalog-group"><h2>Папки</h2><div class="folder-grid">'+folders.map(x=>folderCard(f,folder,x)).join('')+'</div></section>':'';
+  const assetGroup=assets.length?'<section class="catalog-group"><h2>Агрегаты</h2><div class="equipment-grid">'+assets.map(a=>assetCard(f,a)).join('')+'</div></section>':'';
+  return folderGroup+assetGroup||empty('Агрегаты по выбранным условиям отсутствуют.');
 }
 // The experimental right panel is kept for a later layout review.
 function equipmentContext(f,folder,a,p){

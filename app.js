@@ -1,7 +1,6 @@
 'use strict';
 const app = document.querySelector('#app');
 const sections = [['home','⌂','Главная'],['equipment','▤','Оборудование'],['events','♧','Журнал событий'],['devices','◉','Устройства'],['settings','⚙','Настройки']];
-const cols = [['total','Агрегаты',''],['points','Точки',''],...Object.entries(statuses).map(([k,[,n,c]])=>[k,n,c]),['unread','Новые события','accent']];
 const esc = value => String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 const badge = k => '<span class="status-label '+statuses[k][2]+'">'+uiIcon(k)+esc(statuses[k][1])+'</span>';
 const btn = (label,action,cls='',icon='') => '<button type="button" class="'+cls+'" data-action="'+esc(action)+'"'+(icon?' title="'+esc(label)+'" aria-label="'+esc(label)+'"':'')+'>'+(icon?uiIcon(icon)+'<span>'+esc(label)+'</span>':esc(label))+'</button>';
@@ -68,7 +67,7 @@ theme();
 systemTheme.addEventListener('change',()=>{if(data.preferences.theme==='system')theme()});
 function logout() { put('wm-demo','0'); go('login'); }
 function account(inSidebar=false) {
-  return '<details class="account"><summary title="Мой аккаунт" aria-label="Мой аккаунт">'+uiIcon('user')+'<span class="account-name">'+esc(inSidebar?'Мой аккаунт':data.accounts.find(a=>a.id==='demo-account')?.firstName||'Мой аккаунт')+'</span></summary><div class="menu stack"><div class="row spread"><strong>Личный аккаунт</strong>'+btn('×','close-menu')+'</div>'+link('Личные настройки','account')+link('Интерфейс · тема и язык','account/preferences')+link('Безопасность','account/security')+(accessibleFirms().length>1?link('Все предприятия','enterprises'):'')+run('Выйти',logout)+'</div></details>';
+  return '<details class="account"><summary title="Мой аккаунт" aria-label="Мой аккаунт">'+uiIcon('user')+'<span class="account-name">'+esc(inSidebar?'Мой аккаунт':currentAccount()?.firstName||'Мой аккаунт')+'</span></summary><div class="menu stack"><div class="row spread"><strong>Личный аккаунт</strong>'+btn('×','close-menu')+'</div><small>'+esc(currentAccount()?.firstName)+'</small>'+link('Личные настройки','account')+link('Интерфейс · тема и язык','account/preferences')+link('Безопасность','account/security')+(accessibleFirms().length>1?link('Все предприятия','enterprises'):'')+run('Сменить демо-аккаунт',logout)+run('Выйти',logout)+'</div></details>';
 }
 function context(items,label='⋮',icon='',summaryClass='') {
   const displayIcon=label==='⋮'||label==='⚙';
@@ -76,62 +75,7 @@ function context(items,label='⋮',icon='',summaryClass='') {
   return '<details class="context"><summary class="'+summaryClass+'" aria-label="'+esc(displayIcon?'Действия':label)+'" '+(icon?'title="'+esc(label)+'"':'')+'>'+content+'</summary><div class="menu stack context-popover" popover="manual">'+items.join('')+'</div></details>';
 }
 function login() {
-  return '<div class="login"><div class="login-inner"><div class="brand">WEB Monitor</div><p class="muted">Мониторинг оборудования</p><form class="panel stack" id="login"><h2>Вход в аккаунт</h2><p class="notice">Демонстрация. Используйте встроенный демо-аккаунт. Не вводите реальные пароли.</p>'+field('Логин','demo','demo','readonly')+'<label class="label">Пароль<input type="password" value="demo" readonly autocomplete="off"></label>'+check('Запомнить меня','remember',false)+'<button class="primary">Войти в демо</button>'+run('G　Войти через Google (демо)',()=>report('Google OAuth в демонстрации отключён.'))+'</form></div></div>';
-}
-const companyCols = cols.filter(([key])=>!['missing','error'].includes(key));
-let companySearch='', companySort='name', companyMapOpen=false, companyProblems=false;
-function entryRoute() {
-  const firms=accessibleFirms();
-  return firms.length===1?routeFor(firms[0]):'enterprises';
-}
-function companyList() {
-  if(!accessibleFirms().length) return '<div class="shell stack"><header class="top"><div class="brand">WEB Monitor</div>'+account()+'</header><h1>Предприятия</h1>'+empty('У аккаунта нет доступных предприятий.')+'</div>';
-  return '<div class="shell"><header class="top"><div class="brand">WEB Monitor</div>'+account()+'</header><div class="row spread"><h1>Предприятия</h1>'+run('Зарегистрировать предприятие',registerFirm,'primary')+'</div><div id="company-map" class="panel stack" hidden></div><div class="toolbar"><input id="company-search" type="search" placeholder="Поиск предприятия" aria-label="Поиск предприятия" value="'+esc(companySearch)+'">'+check('Активные проблемы','company-problems',companyProblems)+'<select id="company-sort" aria-label="Сортировка">'+[['name','По названию'],['alarm','По авариям'],['unread','По новым событиям']].map(([k,n])=>option(k,n,companySort)).join('')+'</select>'+'<button type="button" id="company-map-toggle" class="'+(companyMapOpen?'active':'')+'" aria-controls="company-map" aria-expanded="'+companyMapOpen+'">Карта</button>'+'</div><div id="company-list" class="stack"></div></div>';
-}
-function registerFirm() {
-  dialog('Регистрация предприятия',field('Сокращённое название','name','','required maxlength="80"')+'<p class="notice">Укажите вымышленное название. Остальные сведения можно заполнить в настройках.</p>',v=>{
-    if(!v.name.trim()) throw new Error('Укажите сокращённое название.');
-    const id=uid();
-    save(()=>commit(next=>next.firms.push({id,name:v.name.trim(),fullName:'',city:'',logo:'',code:'',activity:'',email:'',address:'',lat:null,lon:null,folders:[],assets:[],devices:[],assignments:[],events:[],memberships:[{accountId:'demo-account',position:'',role:3,scope:'',pending:false}],channels:'Журнал',role:3,scope:''})));
-    companySearch='';render();
-  });
-}
-function drawCompanies() {
-  const firms=accessibleFirms();
-  const q=companySearch.trim().toLocaleLowerCase();
-  const rows=firms.map(f=>({...f,...counts(f)})).filter(f=>(f.name+' '+f.address).toLocaleLowerCase().includes(q)&&(!companyProblems||f.warn+f.alarm+f.missing+f.error>0||scopedEvents(f).some(e=>e.active))).sort((a,b)=>companySort==='name'?a.name.localeCompare(b.name):b[companySort]-a[companySort]);
-  const counter='<p class="muted">Показано предприятий: '+rows.length+' из '+firms.length+'</p>';
-  const node=document.querySelector('#company-list');
-  const map=document.querySelector('#company-map');
-  map.hidden=!companyMapOpen;
-  map.innerHTML='';
-  if(companyMapOpen) {
-    const pins=rows.filter(hasCoordinates).map(f=>'<a class="map-pin" href="#'+routeFor(f)+'" title="'+esc(f.name)+'" aria-label="'+esc(f.name)+'" style="left:'+(3+(f.lon+180)/360*94)+'%;top:'+(5+(90-f.lat)/180*90)+'%">'+firmLogo(f)+'</a>').join('');
-    map.innerHTML='<div class="row spread"><div><h2>Карта демонстрационных площадок</h2><small>Схематическая карта · координаты условные</small></div><button type="button" id="company-map-full">'+uiIcon('maximize')+'<span>На весь экран</span></button></div><div class="demo-map">'+pins+'</div>';
-    map.querySelector('#company-map-full').onclick=async()=>{
-      try {
-        if(document.fullscreenElement===map) await document.exitFullscreen();
-        else await map.requestFullscreen();
-      } catch {report('Полноэкранный режим недоступен в этом браузере.')}
-    };
-    map.onfullscreenchange=()=>{
-      const label=map.querySelector('#company-map-full span');
-      if(label)label.textContent=document.fullscreenElement===map?'Выйти из полноэкранного режима':'На весь экран';
-    };
-  }
-  const numbers=f=>companyCols.map(([k,,c])=>'<span class="'+(f[k]?c:'dim')+'">'+(f[k]||'—')+'</span>');
-  const total=Object.fromEntries(companyCols.map(([k])=>[k,rows.reduce((n,f)=>n+f[k],0)]));
-  const companyRows=rows.map(f=>'<tr data-company-route="'+routeFor(f)+'">'+cells('<div class="company-cell">'+firmLogo(f)+'<div>'+link(f.name,routeFor(f),'enterprise')+'<small>'+esc(f.address)+'</small></div></div>',...numbers(f)).slice(4)).join('');
-  node.innerHTML=counter+table(['Предприятие',...companyCols.map(c=>c[1])],'<tr class="total">'+cells('Всего',...numbers(total)).slice(4)+companyRows+(!rows.length?'<tr><td colspan="'+(companyCols.length+1)+'">Нет предприятий по выбранным условиям</td></tr>':''),'company-table');
-  node.onclick=event=>{
-    const route=event.target.closest('[data-company-route]')?.dataset.companyRoute;
-    if(route&&!event.target.closest('a,button,input,select')&&!event.ctrlKey&&!event.metaKey&&!event.shiftKey&&!event.altKey) go(route);
-  };
-}
-function dashboard(f) {
-  const stats=counts(f), assets=visibleAssets(f);
-  const issues=assets.filter(a=>assetState(f,a)!=='ok').sort((a,b)=>priority.indexOf(assetState(f,a))-priority.indexOf(assetState(f,b)));
-  return '<div class="stack"><div class="metrics">'+cols.filter(([k])=>!['points','unread'].includes(k)&&(k!=='alarm'||stats.alarm)).map(([k,n,c])=>'<a class="panel metric" href="#'+routeFor(f,'equipment','filter',k==='total'?'all':k)+'"><small>'+n+'</small><strong class="'+c+'">'+stats[k]+'</strong></a>').join('')+'</div><section class="panel stack"><div class="row spread"><h2>Требуют внимания</h2>'+link('Все проблемы',routeFor(f,'equipment','filter','problems'))+'</div>'+(issues.length?table(['Агрегат','Состояние','Другие проблемы'],issues.slice(0,8).map(a=>cells(link(pathLabel(f,a),assetRoute(f,a)),badge(assetState(f,a)),Math.max(0,a.points.filter(p=>pointState(f,p)!=='ok').length-1))).join(''),'compact'): '<p>'+(assets.length?'Всё в норме':'В выбранной области пока нет агрегатов.')+'</p>')+'</section><section class="panel stack"><h2>Устройства</h2>'+link(deviceSummary(f),routeFor(f,'devices'))+'</section><section class="panel stack"><div class="row spread"><h2>Последние события</h2>'+link('Открыть журнал',routeFor(f,'events'))+'</div>'+eventPreview(f)+'</section></div>';
+  return '<div class="login"><div class="login-inner"><div class="brand">WEB Monitor</div><p class="muted">Мониторинг оборудования</p><form class="panel stack" id="login"><h2>Вход в аккаунт</h2><p class="notice">Демонстрация. Используйте встроенный демо-аккаунт. Данные и отметки просмотра хранятся в этом браузере.</p>'+select('Демо-аккаунт','account',loginAccountIds.map(id=>[id,data.accounts.find(a=>a.id===id)?.firstName||id]),currentAccountId)+check('Запомнить меня','remember',false)+'<button class="primary">Войти в демо</button>'+run('G　Войти через Google (демо)',()=>report('Google OAuth в демонстрации отключён.'))+'</form></div></div>';
 }
 function render() {
   stopCharts();
@@ -150,19 +94,8 @@ function render() {
   const content=configTarget?configPage(configTarget):page==='workspace'?(f?workspace(f,section,tail,previousRoute):'<div class="shell stack">'+empty('Предприятие недоступно')+link('К доступному рабочему пространству',entryRoute())+'</div>'):page==='enterprises'?companyList():login();
   app.innerHTML=content+'<p id="feedback" role="status" aria-live="polite">'+esc(notice)+'</p>'+(configTarget||page==='workspace'?'':'<footer class="app-footer">WEB Monitor · v'+VERSION+' · Демонстрационные данные</footer>')+'<dialog id="modal"></dialog>';
   notice='';
-  if(page==='enterprises'&&app.querySelector('#company-list')){
-    drawCompanies();
-    app.querySelector('#company-search').oninput=e=>{companySearch=e.target.value;drawCompanies()};
-    app.querySelector('#company-map-toggle').onclick=e=>{
-      companyMapOpen=!companyMapOpen;
-      e.currentTarget.setAttribute('aria-expanded',String(companyMapOpen));
-      e.currentTarget.classList.toggle('active',companyMapOpen);
-      drawCompanies();
-    };
-    app.querySelector('[name=company-problems]').onchange=e=>{companyProblems=e.target.checked;drawCompanies()};
-    app.querySelector('#company-sort').onchange=e=>{companySort=e.target.value;drawCompanies()};
-  }
-  app.querySelector('#login')?.addEventListener('submit',e=>{e.preventDefault();put('wm-demo',formValues(e.target).remember?'1':'0');go(entryRoute())});
+  if(page==='enterprises') bindCompanies();
+  app.querySelector('#login')?.addEventListener('submit',e=>{e.preventDefault();const values=formValues(e.target);selectDemoAccount(values.account,!!values.remember);go(entryRoute())});
   app.querySelector('.workspace>main')?.addEventListener('scroll',()=>app.querySelectorAll('.context[open]').forEach(d=>d.open=false),{passive:true});
   app.querySelectorAll('.tablewrap').forEach(table=>table.addEventListener('scroll',()=>table.querySelectorAll('.context[open]').forEach(d=>d.open=false),{passive:true}));
   if(configTarget){bindConfigurator();return}

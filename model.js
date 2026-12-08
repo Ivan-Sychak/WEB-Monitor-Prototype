@@ -1,5 +1,5 @@
 'use strict';
-const VERSION = '0.5';
+const VERSION = '0.6';
 const DATA_KEY = 'web-monitor-demo-v2';
 const uid = () => crypto.randomUUID();
 const pref = (key, fallback) => {
@@ -41,9 +41,31 @@ function scopedEvents(f) {
   const ids = new Set(visibleAssets(f).map(a=>a.id));
   return f.events.filter(e=>!f.scope || ids.has(e.aid));
 }
+function hasViewedEvent(f,event,accountId=currentAccountId) {
+  return Object.hasOwn(f.eventViews?.[accountId]??{},event.id);
+}
+function eventCounts(f,accountId=currentAccountId) {
+  const events=scopedEvents(f);
+  return {
+    unread:events.filter(e=>!hasViewedEvent(f,e,accountId)).length,
+    active:events.filter(e=>e.active).length
+  };
+}
+function recordEventViews(f,eventIds,accountId=currentAccountId,at=Date.now()) {
+  const targetIds=new Set(eventIds);
+  commit(next=>{
+    const firm=accessibleFirms(next,accountId).find(x=>x.id===f.id);
+    if(!firm)return;
+    const saved=next.firms.find(x=>x.id===f.id);
+    const views=(saved.eventViews??={})[accountId]??={};
+    for(const event of scopedEvents(firm)) {
+      if(targetIds.has(event.id)&&!Object.hasOwn(views,event.id)) views[event.id]=at;
+    }
+  },true);
+}
 function counts(f) {
   const assets = visibleAssets(f);
-  const result = {total:assets.length,points:0,unread:scopedEvents(f).filter(e=>!e.read).length,ok:0,warn:0,alarm:0,missing:0,error:0};
+  const result = {total:assets.length,points:0,unread:eventCounts(f).unread,ok:0,warn:0,alarm:0,missing:0,error:0};
   for (const a of assets) {
     result[assetState(f,a)]++;
     result.points += a.points.length;

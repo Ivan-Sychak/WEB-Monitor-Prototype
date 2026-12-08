@@ -36,6 +36,10 @@ function workspace(f,section,tail,previousRoute) {
   const selection=isEquipment?rememberEquipmentRoute(f,tail,previousRoute):equipmentSelection(f,state.tail);
   const collapsed=!mobileWorkspace.matches&&pref('wm-sidebar','wide')==='compact';
   const width=Number(pref('wm-sidebar-width','248'))||248;
+  if(previousRoute!==activeRoute) {
+    if(section==='events') prepareEvents(tail);
+    if(section==='devices') prepareDevices(tail);
+  }
   const body=isEquipment?equipment(f,tail,selection):section==='home'?dashboard(f):section==='events'?eventsPage(f):devicesPage(f,tail);
   const header=isEquipment?equipmentHeading(f,selection):section==='events'?pageHeader('Журнал событий',eventsToolbar()):section==='devices'?pageHeader('Устройства',devicesToolbar(f,tail)):pageHeader(f.name);
   return '<div class="workspace '+(collapsed?'collapsed':'')+'" style="--sidebar-width:'+width+'px">'+(mobileWorkspace.matches?mobileSidebar(f,section):desktopSidebar(f,section,selection,collapsed))+'<main>'+header+body+'</main>'+(!collapsed&&!mobileWorkspace.matches?'<div class="sidebar-divider" role="separator" aria-orientation="vertical" aria-label="Ширина левой панели" aria-controls="workspace-navigation" tabindex="0"></div>':'')+'</div>';
